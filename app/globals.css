@@ -1,31 +1,158 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens — a calm, Apple-like system: neutral greys, one accent blue,
+ * soft cards, generous radius, the system font stack.
+ */
 :root {
-  --background: #f4f4f5;
-  --foreground: #18181b;
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --border: rgb(0 0 0 / 0.08);
+  --border-strong: rgb(0 0 0 / 0.14);
+  --text: #1d1d1f;
+  --text-2: #6e6e73;
+  --text-3: #a1a1a6;
+  --accent: #0071e3;
+  --accent-hover: #0077ed;
+  --accent-soft: rgb(0 113 227 / 0.1);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
+  --shadow-lg: 0 8px 40px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.06);
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #09090b;
-    --foreground: #f4f4f5;
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --surface-2: #2c2c2e;
+    --border: rgb(255 255 255 / 0.1);
+    --border-strong: rgb(255 255 255 / 0.18);
+    --text: #f5f5f7;
+    --text-2: #98989d;
+    --text-3: #636366;
+    --accent: #0a84ff;
+    --accent-hover: #409cff;
+    --accent-soft: rgb(10 132 255 / 0.18);
+    --shadow: 0 0 0 1px rgb(255 255 255 / 0.04);
+    --shadow-lg: 0 8px 40px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
+    color-scheme: dark;
   }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-2);
+  --color-ink-3: var(--text-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 1px;
 }
 
 @layer components {
-  .input {
-    @apply rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100;
+  /* Surfaces */
+  .card {
+    @apply rounded-2xl bg-surface;
+    box-shadow: var(--shadow);
   }
+  .popover {
+    @apply rounded-2xl border border-line bg-surface;
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* Text */
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-wider text-ink-2;
+  }
+  .label {
+    @apply text-[13px] font-medium text-ink;
+  }
+  .hint {
+    @apply text-xs text-ink-2;
+  }
+
+  /* Inputs */
+  .input {
+    @apply rounded-[10px] border border-line-strong bg-surface px-3 py-[7px] text-sm text-ink outline-none transition placeholder:text-ink-3 focus:border-accent focus:ring-4 focus:ring-accent-soft disabled:opacity-50;
+  }
+  .input-lg {
+    @apply rounded-xl px-4 py-3 text-[17px];
+  }
+
+  /* Buttons */
   .btn {
-    @apply rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800;
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-surface-2 px-3.5 py-[7px] text-[13px] font-medium text-ink transition hover:bg-[color-mix(in_srgb,var(--surface-2),var(--text)_6%)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
   }
   .btn-primary {
-    @apply rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-accent px-4 py-[7px] text-[13px] font-medium text-white transition hover:bg-accent-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
+  }
+  .btn-lg {
+    @apply px-5 py-2.5 text-[15px];
+  }
+  .btn-ghost {
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-medium text-accent transition hover:bg-accent-soft disabled:pointer-events-none disabled:opacity-40;
+  }
+  .btn-tinted {
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-accent-soft px-3.5 py-[7px] text-[13px] font-medium text-accent transition hover:bg-[color-mix(in_srgb,var(--accent-soft),var(--accent)_8%)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-surface-2 px-3.5 py-[7px] text-[13px] font-medium text-rose-600 transition hover:bg-rose-500/10 disabled:pointer-events-none disabled:opacity-40 dark:text-rose-400;
+  }
+
+  /* Segmented control & chips */
+  .segmented {
+    @apply inline-flex rounded-[10px] bg-surface-2 p-0.5;
+  }
+  .segment {
+    @apply rounded-lg px-3 py-1 text-[13px] font-medium text-ink-2 transition hover:text-ink disabled:opacity-40;
+  }
+  .segment[aria-pressed="true"],
+  .segment[aria-current="page"],
+  .segment[aria-checked="true"],
+  .segment[aria-selected="true"] {
+    @apply bg-surface text-ink shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#636366];
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-[3px] text-xs font-medium text-ink-2 transition hover:text-ink;
+  }
+  .chip[aria-pressed="true"] {
+    @apply border-transparent bg-ink text-bg;
   }
 }

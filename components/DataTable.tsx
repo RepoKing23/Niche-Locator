@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { COLUMNS, type Column } from "./columns";
+import { Chevron, Chip, Menu, MenuItem, MenuSeparator, Segmented, Toast, useFlash } from "./ui";
 import { downloadBlob, slugify, toCsv, toTsv, type Cell } from "@/lib/export";
 import type { CityRow, OrganicLabel, Verdict } from "@/lib/types";
 
@@ -55,8 +56,10 @@ type Props = {
   extraColumns?: Column[];
   /** Extra free-text to match in the search box, per row id. */
   searchText?: (r: CityRow) => string;
-  /** Page-specific buttons (save to list, full report, remove…). */
+  /** Page-specific buttons (save to list, remove…). */
   actions?: (ctx: ActionContext) => ReactNode;
+  /** Extra items at the top of the Export menu (e.g. the full Excel report). */
+  exportActions?: (ctx: ActionContext, close: () => void) => ReactNode;
   /** Remembers which columns are shown (per browser) under this name, e.g. "research". */
   storageKey?: string;
 };
@@ -93,7 +96,7 @@ function loadVisible(name: string | undefined, fallback: string[], known: Set<st
   return new Set(fallback);
 }
 
-export default function DataTable({ rows, exportName, extraColumns = [], searchText, actions, storageKey }: Props) {
+export default function DataTable({ rows, exportName, extraColumns = [], searchText, actions, exportActions, storageKey }: Props) {
   const allColumns = useMemo(() => [...extraColumns, ...COLUMNS], [extraColumns]);
   const defaultVisible = useMemo(() => allColumns.filter((c) => c.defaultVisible).map((c) => c.key), [allColumns]);
   const [filters, setFilters] = useState<Filters>(() => (storageKey && sessionViews.get(storageKey)?.filters) || EMPTY);
@@ -130,8 +133,8 @@ export default function DataTable({ rows, exportName, extraColumns = [], searchT
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [scopePref, setScopePref] = useState<"selected" | "all">("selected");
   const [page, setPage] = useState(0);
-  const [toast, setToast] = useState("");
-  const [showColumns, setShowColumns] = useState(false);
+  const [toast, flash] = useFlash();
+  const [showFilters, setShowFilters] = useState(false);
 
   const states = useMemo(() => [...new Set(rows.map((r) => r.stateCode))].sort(), [rows]);
   const columns = allColumns.filter((c) => visible.has(c.key));
@@ -172,11 +175,6 @@ export default function DataTable({ rows, exportName, extraColumns = [], searchT
   const scope: "selected" | "all" = selectedRows.length && scopePref === "selected" ? "selected" : "all";
   const target = scope === "selected" ? selectedRows : filtered;
 
-  const flash = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(""), 3000);
-  };
-
   const updateFilters = (f: Filters) => {
     setFilters(f);
     setPage(0);
@@ -189,7 +187,7 @@ export default function DataTable({ rows, exportName, extraColumns = [], searchT
 
   const copy = async (withHeaders = true) => {
     const { headers, data } = exportData();
-    if (!headers.length) return flash("All columns are hidden — show at least one column under Columns ▾.");
+    if (!headers.length) return flash("All columns are hidden — show at least one under Columns.");
     try {
       const tsv = toTsv(headers, data);
       await navigator.clipboard.writeText(withHeaders ? tsv : tsv.split("\n").slice(1).join("\n"));
@@ -227,151 +225,173 @@ export default function DataTable({ rows, exportName, extraColumns = [], searchT
   if (scope === "selected") filterList.push(`Selected rows: ${selectedRows.length}`);
   const presetActive = filters.verdicts.length > 0 && filters.verdicts.every((v) => PRESET_VERDICTS.includes(v));
   const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  /** Filters hidden under "More filters", counted on its button. */
+  const advancedCount = [filters.minAdsScore, filters.minEase, filters.minCpc, filters.minAdsIndex, filters.minAds, filters.maxOrganic,
+    filters.minVolume, filters.minPopulation, filters.minScore].filter((v) => v !== "").length +
+    filters.states.length + filters.tiers.length + filters.organic.length;
+  const anyFilter = describeFilters(filters).length > 0;
+  const ctx: ActionContext = { target, scope, selected: selectedRows, filtered, filters: filterList, flash, clearSelection: () => setSelected(new Set()) };
+  const set = <K extends keyof Filters>(key: K) => (v: Filters[K]) => updateFilters({ ...filters, [key]: v });
 
   return (
-    <section className="space-y-3">
+    <section className="card">
       {/* Filters */}
-      <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-wrap items-end gap-3">
-          <button
-            onClick={() => updateFilters(presetActive ? EMPTY : { ...EMPTY, verdicts: PRESET_VERDICTS })}
-            className={`rounded-md px-3 py-2 text-sm font-semibold ${presetActive ? "bg-emerald-600 text-white" : "border border-emerald-600 text-emerald-700 dark:text-emerald-400"}`}
-            title="Verdict Target / Target?: Ads Score ≥ 60 and Organic Ease ≥ 60. Untick “Target?” under Verdict to show only confirmed rows."
-          >
-            {presetActive ? "✓ " : ""}High Ads / Low Organic
-          </button>
-          <Field label="Search">
-            <input className="input w-40" placeholder="City, state, niche…" value={filters.search}
-              onChange={(e) => updateFilters({ ...filters, search: e.target.value })} />
-          </Field>
-          <Field label="Verdict">
-            <div className="flex gap-1">
-              {VERDICTS.map((v) => (
-                <Chip key={v} on={filters.verdicts.includes(v)} onClick={() => updateFilters({ ...filters, verdicts: toggleIn(filters.verdicts, v) })}>{v}</Chip>
-              ))}
-            </div>
-          </Field>
-          <NumField label="Min Ads Score" value={filters.minAdsScore} onChange={(v) => updateFilters({ ...filters, minAdsScore: v })} />
-          <NumField label="Min Organic Ease" value={filters.minEase} onChange={(v) => updateFilters({ ...filters, minEase: v })} />
-          <NumField label="Min CPC $" value={filters.minCpc} onChange={(v) => updateFilters({ ...filters, minCpc: v })} />
-          <NumField label="Min Ads Index" value={filters.minAdsIndex} onChange={(v) => updateFilters({ ...filters, minAdsIndex: v })} />
-          <NumField label="Min ads seen" value={filters.minAds} onChange={(v) => updateFilters({ ...filters, minAds: v })} />
-          <NumField label="Max Organic Diff." value={filters.maxOrganic} onChange={(v) => updateFilters({ ...filters, maxOrganic: v })} />
-          <NumField label="Min Searches" value={filters.minVolume} onChange={(v) => updateFilters({ ...filters, minVolume: v })} />
-          <NumField label="Min Population" value={filters.minPopulation} onChange={(v) => updateFilters({ ...filters, minPopulation: v })} />
-          <NumField label="Min Score" value={filters.minScore} onChange={(v) => updateFilters({ ...filters, minScore: v })} />
-          <Field label="State">
-            <select className="input w-28" value=""
-              onChange={(e) => e.target.value && updateFilters({ ...filters, states: [...new Set([...filters.states, e.target.value])] })}>
-              <option value="">Add…</option>
-              {states.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </Field>
-          <Field label="Market Size">
-            <div className="flex gap-1">
-              {(["Major", "Mid", "Small"] as CityRow["tier"][]).map((t) => (
-                <Chip key={t} on={filters.tiers.includes(t)} onClick={() => updateFilters({ ...filters, tiers: toggleIn(filters.tiers, t) })}>{t}</Chip>
-              ))}
-            </div>
-          </Field>
-          <Field label="Organic Comp.">
-            <div className="flex gap-1">
-              {(["Low", "Medium", "High"] as OrganicLabel[]).map((l) => (
-                <Chip key={l} on={filters.organic.includes(l)} onClick={() => updateFilters({ ...filters, organic: toggleIn(filters.organic, l) })}>{l}</Chip>
-              ))}
-            </div>
-          </Field>
-          <button onClick={() => updateFilters(EMPTY)} className="px-2 py-2 text-sm text-zinc-500 underline">Reset</button>
-        </div>
-        {filters.states.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1">
-            {filters.states.map((s) => (
-              <button key={s} onClick={() => updateFilters({ ...filters, states: filters.states.filter((x) => x !== s) })}
-                className="rounded bg-sky-100 px-2 py-0.5 text-xs text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">
-                {s} ✕
-              </button>
+      <div className="space-y-3 border-b border-line px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented label="Preset" value={presetActive ? "preset" : "all"}
+            onChange={(v) => updateFilters(v === "preset" ? { ...filters, verdicts: PRESET_VERDICTS } : { ...filters, verdicts: [] })}
+            options={[
+              { value: "all", label: "All rows" },
+              { value: "preset", label: "High Ads · Low Organic", title: "Verdict Target / Target?: Ads Score ≥ 60 and Organic Ease ≥ 60. Untick “Target?” to show only confirmed rows." },
+            ]} />
+          <div className="relative">
+            <svg className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" width="13" height="13" viewBox="0 0 16 16" aria-hidden>
+              <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="m11 11 3.5 3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+            <input className="input w-52 rounded-full py-1 pl-8" placeholder="Search city, state, niche…" aria-label="Search rows"
+              value={filters.search} onChange={(e) => set("search")(e.target.value)} />
+          </div>
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Verdict">
+            {VERDICTS.map((v) => (
+              <Chip key={v} on={filters.verdicts.includes(v)} onClick={() => set("verdicts")(toggleIn(filters.verdicts, v))}>{v}</Chip>
             ))}
+          </div>
+          <button type="button" className={advancedCount ? "btn-tinted" : "btn"} aria-expanded={showFilters}
+            onClick={() => setShowFilters((v) => !v)}>
+            Filters{advancedCount > 0 && ` · ${advancedCount}`}
+            <Chevron open={showFilters} />
+          </button>
+          {anyFilter && <button type="button" className="btn-ghost" onClick={() => updateFilters(EMPTY)}>Reset</button>}
+        </div>
+        {showFilters && (
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-xl bg-surface-2 p-3">
+            <NumField label="Min Ads Score" value={filters.minAdsScore} onChange={set("minAdsScore")} />
+            <NumField label="Min Organic Ease" value={filters.minEase} onChange={set("minEase")} />
+            <NumField label="Min Score" value={filters.minScore} onChange={set("minScore")} />
+            <NumField label="Min CPC $" value={filters.minCpc} onChange={set("minCpc")} />
+            <NumField label="Min Ads Index" value={filters.minAdsIndex} onChange={set("minAdsIndex")} />
+            <NumField label="Min ads seen" value={filters.minAds} onChange={set("minAds")} />
+            <NumField label="Max Organic Diff." value={filters.maxOrganic} onChange={set("maxOrganic")} />
+            <NumField label="Min Searches" value={filters.minVolume} onChange={set("minVolume")} />
+            <NumField label="Min Population" value={filters.minPopulation} onChange={set("minPopulation")} />
+            <label className="flex flex-col gap-1">
+              <span className="hint">State</span>
+              <select className="input w-28" value=""
+                onChange={(e) => e.target.value && set("states")([...new Set([...filters.states, e.target.value])])}>
+                <option value="">Add…</option>
+                {states.map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </label>
+            <Group label="Market size">
+              {(["Major", "Mid", "Small"] as CityRow["tier"][]).map((t) => (
+                <Chip key={t} on={filters.tiers.includes(t)} onClick={() => set("tiers")(toggleIn(filters.tiers, t))}>{t}</Chip>
+              ))}
+            </Group>
+            <Group label="Organic competition">
+              {(["Low", "Medium", "High"] as OrganicLabel[]).map((l) => (
+                <Chip key={l} on={filters.organic.includes(l)} onClick={() => set("organic")(toggleIn(filters.organic, l))}>{l}</Chip>
+              ))}
+            </Group>
+            {filters.states.length > 0 && (
+              <div className="flex w-full flex-wrap gap-1">
+                {filters.states.map((s) => (
+                  <button key={s} type="button" onClick={() => set("states")(filters.states.filter((x) => x !== s))}
+                    className="chip border-transparent bg-accent-soft text-accent" aria-label={`Remove ${s}`}>
+                    {s} <span aria-hidden>×</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* Actions */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-zinc-600 dark:text-zinc-400">
-          {filtered.length.toLocaleString()} of {rows.length.toLocaleString()} rows
-          {selectedRows.length > 0 && <> · <b>{selectedRows.length}</b> selected · <button className="underline" onClick={() => setSelected(new Set())}>clear</button></>}
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+        <span className="text-[13px] text-ink-2">
+          <span className="font-medium text-ink">{filtered.length.toLocaleString()}</span> of {rows.length.toLocaleString()} rows
+          {selectedRows.length > 0 && (
+            <> · <span className="font-medium text-ink">{selectedRows.length}</span> selected{" "}
+              <button type="button" className="btn-ghost px-1.5" onClick={() => setSelected(new Set())}>Clear</button></>
+          )}
         </span>
-        <div className="flex items-center gap-1 rounded-md border border-zinc-300 p-0.5 text-sm dark:border-zinc-700" role="group" aria-label="Apply to">
-          <span className="px-1.5 text-xs text-zinc-500">Apply to</span>
-          <button onClick={() => setScopePref("selected")} disabled={!selectedRows.length}
-            className={`rounded px-2 py-1 disabled:opacity-40 ${scope === "selected" ? "bg-sky-600 text-white" : ""}`}>
-            Selected ({selectedRows.length})
-          </button>
-          <button onClick={() => setScopePref("all")}
-            className={`rounded px-2 py-1 ${scope === "all" ? "bg-sky-600 text-white" : ""}`}>
-            All ({filtered.length.toLocaleString()})
-          </button>
-        </div>
-        <div className="ml-auto flex flex-wrap gap-2">
-          {actions?.({ target, scope, selected: selectedRows, filtered, filters: filterList, flash, clearSelection: () => setSelected(new Set()) })}
-          <button className="btn" onClick={() => copy(true)} title="Copy the visible columns (with header row)">Copy</button>
-          <button className="btn" onClick={() => copy(false)} title="Copy only the cell values of the visible columns, no header row">
-            Copy values only
-          </button>
-          <button className="btn" onClick={exportCsv}>Export CSV</button>
-          <button className="btn" onClick={exportXlsx}>Export table (Excel)</button>
-          <div className="relative">
-            <button className="btn" onClick={() => setShowColumns((v) => !v)}
-              title="Choose which columns to show — Copy and exports include only the shown columns">
-              Columns ({columns.length}/{allColumns.length}) ▾
-            </button>
-            {showColumns && (
-              <div className="absolute right-0 z-20 mt-1 w-64 rounded-md border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-                <p className="mb-2 text-xs text-zinc-500">Copy, CSV and Excel include only the ticked columns, in this order.</p>
+        {selectedRows.length > 0 && (
+          <Segmented label="Apply actions to" value={scope} onChange={setScopePref}
+            options={[
+              { value: "selected", label: `Selected (${selectedRows.length})` },
+              { value: "all", label: `All filtered (${filtered.length.toLocaleString()})` },
+            ]} />
+        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {actions?.(ctx)}
+          <Menu label={`Export${scope === "selected" ? ` (${target.length})` : ""}`} width="w-72"
+            title="Copy and exports include only the shown columns">
+            {(close) => (
+              <>
+                {exportActions?.(ctx, close)}
+                {exportActions && <MenuSeparator />}
+                <MenuItem onClick={() => { close(); void copy(true); }} hint="Paste into Google Sheets or Excel">Copy table</MenuItem>
+                <MenuItem onClick={() => { close(); void copy(false); }} hint="Cell values only, no header row">Copy values only</MenuItem>
+                <MenuItem onClick={() => { close(); exportCsv(); }}>Download CSV</MenuItem>
+                <MenuItem onClick={() => { close(); void exportXlsx(); }}>Download table (Excel)</MenuItem>
+              </>
+            )}
+          </Menu>
+          <Menu label={`Columns ${columns.length}/${allColumns.length}`} width="w-64" title="Choose which columns to show">
+            {() => (
+              <div className="p-1.5">
+                <p className="hint mb-2">Copy and exports include only the ticked columns, in this order.</p>
                 <div className="mb-2 flex flex-wrap gap-1">
-                  <button className="btn px-2 py-0.5 text-xs" onClick={() => setVisible(new Set(allColumns.map((c) => c.key)))}>Show all</button>
-                  <button className="btn px-2 py-0.5 text-xs" onClick={() => setVisible(new Set())}>Hide all</button>
-                  <button className="btn px-2 py-0.5 text-xs" onClick={() => setVisible(new Set(defaultVisible))}>Default columns</button>
-                  <button className="btn ml-auto px-2 py-0.5 text-xs" onClick={() => setShowColumns(false)}>Done</button>
+                  <button type="button" className="chip" onClick={() => setVisible(new Set(allColumns.map((c) => c.key)))}>Show all</button>
+                  <button type="button" className="chip" onClick={() => setVisible(new Set())}>Hide all</button>
+                  <button type="button" className="chip" onClick={() => setVisible(new Set(defaultVisible))}>Defaults</button>
                 </div>
                 <div className="max-h-72 overflow-auto">
-                {allColumns.map((c) => (
-                  <label key={c.key} className="flex items-center gap-2 py-0.5 text-sm">
-                    <input type="checkbox" checked={visible.has(c.key)}
-                      onChange={() => setVisible((v) => {
-                        const n = new Set(v);
-                        if (n.has(c.key)) n.delete(c.key);
-                        else n.add(c.key);
-                        return n;
-                      })} />
-                    {c.label}
-                  </label>
-                ))}
+                  {allColumns.map((c) => (
+                    <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-[13px] hover:bg-surface-2">
+                      <input type="checkbox" checked={visible.has(c.key)}
+                        onChange={() => setVisible((v) => {
+                          const n = new Set(v);
+                          if (n.has(c.key)) n.delete(c.key);
+                          else n.add(c.key);
+                          return n;
+                        })} />
+                      {c.label}
+                    </label>
+                  ))}
                 </div>
               </div>
             )}
-          </div>
+          </Menu>
         </div>
       </div>
-      {toast && <div className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900">{toast}</div>}
+      <Toast message={toast} />
 
       {/* Table */}
-      <div className="max-h-[70vh] overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-        <table className="w-full border-collapse text-sm">
-          <thead className="sticky top-0 z-10 bg-zinc-100 dark:bg-zinc-800">
-            <tr>
-              <th className="px-2 py-2">
+      <div className={`max-h-[70vh] overflow-auto border-t border-line ${pages > 1 ? "" : "rounded-b-2xl"}`}>
+        <table className="w-full border-collapse text-[13px]">
+          <thead className="sticky top-0 z-10 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] backdrop-blur">
+            <tr className="border-b border-line">
+              <th className="w-8 px-3 py-2.5">
                 <input type="checkbox" aria-label="Select all filtered rows" title="Select all filtered rows (all pages)"
-                  checked={allSelected} onChange={toggleAll} />
+                  checked={allSelected} ref={(el) => { if (el) el.indeterminate = selectedRows.length > 0 && !allSelected; }}
+                  onChange={toggleAll} />
               </th>
               {columns.map((c) => (
-                <th key={c.key} title={c.help} onClick={() => toggleSort(c)}
-                  className={`group cursor-pointer select-none whitespace-nowrap px-2 py-2 font-semibold ${c.numeric ? "text-right" : "text-left"}`}>
-                  {c.label}{sort.key === c.key ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}
-                  <button type="button" aria-label={`Hide ${c.label} column`} title={`Hide “${c.label}” (bring it back under Columns ▾)`}
-                    onClick={(e) => { e.stopPropagation(); hideColumn(c.key); }}
-                    className="ml-1 rounded px-1 text-xs font-normal text-zinc-400 opacity-0 hover:bg-zinc-200 hover:text-zinc-700 group-hover:opacity-100 focus:opacity-100 dark:hover:bg-zinc-700 dark:hover:text-zinc-200">
-                    ✕
+                <th key={c.key} title={c.help} aria-sort={sort.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+                  className={`group whitespace-nowrap px-2.5 py-2.5 text-xs font-medium text-ink-2 ${c.numeric ? "text-right" : "text-left"}`}>
+                  <button type="button" onClick={() => toggleSort(c)}
+                    className={`inline-flex items-center gap-1 hover:text-ink ${sort.key === c.key ? "text-ink" : ""}`}>
+                    {c.label}
+                    <span className={`text-[9px] ${sort.key === c.key ? "" : "opacity-0 group-hover:opacity-40"}`}>
+                      {sort.key === c.key && sort.dir === "asc" ? "▲" : "▼"}
+                    </span>
+                  </button>
+                  <button type="button" aria-label={`Hide ${c.label} column`} title={`Hide “${c.label}” (bring it back under Columns)`}
+                    onClick={() => hideColumn(c.key)}
+                    className="ml-0.5 rounded px-1 text-ink-3 opacity-0 hover:text-ink group-hover:opacity-100 focus:opacity-100">
+                    ×
                   </button>
                 </th>
               ))}
@@ -379,26 +399,31 @@ export default function DataTable({ rows, exportName, extraColumns = [], searchT
           </thead>
           <tbody>
             {pageRows.map((r) => (
-              <tr key={r.id} className={`border-t border-zinc-100 dark:border-zinc-800 ${selected.has(r.id) ? "bg-sky-50 dark:bg-sky-950/40" : "bg-white hover:bg-zinc-50 dark:bg-zinc-900 dark:hover:bg-zinc-800/60"}`}>
-                <td className="px-2 py-1.5"><input type="checkbox" aria-label={`Select ${r.city}`} checked={selected.has(r.id)} onChange={() => toggleRow(r.id)} /></td>
+              <tr key={r.id} className={`border-b border-line last:border-0 ${selected.has(r.id) ? "bg-accent-soft" : "hover:bg-surface-2/60"}`}>
+                <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${r.city}`} checked={selected.has(r.id)} onChange={() => toggleRow(r.id)} /></td>
                 {columns.map((c) => (
-                  <td key={c.key} className={`whitespace-nowrap px-2 py-1.5 ${c.numeric ? "text-right tabular-nums" : ""}`}>
+                  <td key={c.key} className={`whitespace-nowrap px-2.5 py-2 ${c.numeric ? "text-right tabular-nums" : ""}`}>
                     {c.render ? c.render(r) : (c.value(r) ?? "—")}
                   </td>
                 ))}
               </tr>
             ))}
             {filtered.length === 0 && (
-              <tr><td colSpan={columns.length + 1} className="px-3 py-8 text-center text-zinc-500">No rows match these filters.</td></tr>
+              <tr>
+                <td colSpan={columns.length + 1} className="px-3 py-12 text-center text-ink-2">
+                  No rows match these filters.{" "}
+                  {anyFilter && <button type="button" className="btn-ghost" onClick={() => updateFilters(EMPTY)}>Reset filters</button>}
+                </td>
+              </tr>
             )}
           </tbody>
         </table>
       </div>
       {pages > 1 && (
-        <div className="flex items-center justify-end gap-2 text-sm">
-          <button className="btn" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>‹ Prev</button>
-          <span>Page {currentPage + 1} of {pages}</span>
-          <button className="btn" disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)}>Next ›</button>
+        <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-2.5 text-[13px]">
+          <button type="button" className="btn" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
+          <span className="tabular-nums text-ink-2">Page {currentPage + 1} of {pages}</span>
+          <button type="button" className="btn" disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)}>Next</button>
         </div>
       )}
     </section>
@@ -434,29 +459,21 @@ function compare(a: Cell, b: Cell, dir: 1 | -1): number {
   return String(a).localeCompare(String(b)) * dir;
 }
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <button onClick={onClick}
-      className={`rounded px-2 py-1.5 text-xs ${on ? "bg-sky-600 text-white" : "bg-zinc-100 dark:bg-zinc-800"}`}>
-      {children}
-    </button>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
-      {label}
-      {children}
-    </label>
+    <div className="flex flex-col gap-1" role="group" aria-label={label}>
+      <span className="hint">{label}</span>
+      <div className="flex gap-1 py-[5px]">{children}</div>
+    </div>
   );
 }
 
 function NumField({ label, value, onChange }: { label: string; value: number | ""; onChange: (v: number | "") => void }) {
   return (
-    <Field label={label}>
+    <label className="flex flex-col gap-1">
+      <span className="hint">{label}</span>
       <input type="number" className="input w-24" value={value}
         onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))} />
-    </Field>
+    </label>
   );
 }

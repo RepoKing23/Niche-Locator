@@ -6,6 +6,7 @@ import DataTable, { type ActionContext } from "./DataTable";
 import SaveToList from "./SaveToList";
 import SnapshotPanel from "./SnapshotPanel";
 import AdsSourcePicker, { useAdsSource } from "./AdsSourcePicker";
+import { Menu, MenuItem, Notice, OptionRow, ProgressBar, SectionHeader, Switch } from "./ui";
 import { LOCAL_INTERVAL_MS, PRICES, QUEUE_POLL_MS, nicheCost, organicCost, postJson, sleep } from "@/lib/api";
 import { cacheKey } from "@/lib/cache";
 import { collectQueued, getCityAds, getCityKd, getLiveSerps, getLocal, getQueuedSerps, pendingTasks, type Batch } from "@/lib/fetchers";
@@ -53,10 +54,10 @@ function parseSelection(raw: string): Set<string> {
 
 
 const ORGANIC_MODES: { value: OrganicMode; label: string; hint: string }[] = [
-  { value: "kd", label: "City ads + keyword difficulty", hint: "city CPC & competition + keyword difficulty for \"keyword + city\"" },
-  { value: "queued", label: "+ Queued SERP check", hint: "adds live top-10 analysis & ads seen on Google, ~$0.0006/city, 1–5 min" },
-  { value: "live", label: "+ Live SERP check", hint: "same analysis, ~$0.002/city, results in seconds" },
-  { value: "estimate", label: "Estimate only", hint: "free — national ads data, size-based organic guess" },
+  { value: "kd", label: "City ads + keyword difficulty", hint: "City CPC & competition, plus keyword difficulty for “keyword + city”" },
+  { value: "queued", label: "+ Queued SERP check", hint: "Adds top-10 analysis & ads seen on Google · ~$0.0006/city · 1–5 min" },
+  { value: "live", label: "+ Live SERP check", hint: "Same analysis, results in seconds · ~$0.002/city" },
+  { value: "estimate", label: "Estimate only", hint: "Free — national ads data and a size-based organic guess" },
 ];
 
 export default function NicheLocator({ mode }: { mode: "live" | "demo" }) {
@@ -68,6 +69,8 @@ export default function NicheLocator({ mode }: { mode: "live" | "demo" }) {
   const [organicMode, setOrganicMode] = useState<OrganicMode>("kd");
   const [refresh, setRefresh] = useState(false);
   const [showPicker, setShowPicker] = useState(true);
+  // Search options fold away once a report is open, so the results sit near the top.
+  const [showOptions, setShowOptions] = useState(true);
 
   const selectionRaw = useSyncExternalStore(subscribeSelection, readSelectionRaw, () => "");
   const selectedCities = useMemo(() => parseSelection(selectionRaw), [selectionRaw]);
@@ -239,6 +242,7 @@ export default function NicheLocator({ mode }: { mode: "live" | "demo" }) {
     if (mode === "live" && estCost > 5 && !window.confirm(`This run checks ${cityIds.length.toLocaleString()} cities and costs about $${estCost.toFixed(2)}. Continue?`)) return;
     cancelRef.current = false;
     setShowPicker(false);
+    setShowOptions(false);
     setProgress({ label: "Getting national ads & difficulty data", done: 0, total: 1 });
     let snapshot: NicheSnapshot;
     let apiMode: "live" | "demo";
@@ -324,6 +328,7 @@ export default function NicheLocator({ mode }: { mode: "live" | "demo" }) {
       if (r) {
         updateReport(() => ({ ...r, serpPending: false, kdPending: false }));
         setShowPicker(false);
+        setShowOptions(false);
         await fillFromCache(r);
       }
     } catch (e) {
@@ -354,6 +359,7 @@ export default function NicheLocator({ mode }: { mode: "live" | "demo" }) {
 
   /** Live SERP check for chosen rows; cached results are reused unless "refresh" is ticked. */
   const recheckSerp = async (ids: string[]) => {
+    setError("");
     if (!report || !confirmSpend(ids.length, PRICES.serp, "Live SERP checks")) return;
     cancelRef.current = false;
     await runSerps(report.primaryKeyword, ids, false, false, report.mode === "demo");
@@ -362,6 +368,7 @@ export default function NicheLocator({ mode }: { mode: "live" | "demo" }) {
 
   /** Queued SERP check only for rows that look like high ads + low organic but aren't SERP-confirmed yet. */
   const confirmTargets = async (candidates: CityRow[]) => {
+    setError("");
     if (!report) return;
     const ids = candidates.filter((r) => (r.verdict === "Target" || r.verdict === "Target?") && r.status !== "done").map((r) => r.id);
     if (!ids.length) return setError("No unconfirmed Target rows to check.");
@@ -372,6 +379,7 @@ export default function NicheLocator({ mode }: { mode: "live" | "demo" }) {
   };
 
   const fetchLocal = async (ids: string[]) => {
+    setError("");
     if (!report || !confirmSpend(ids.length, PRICES.local, "Exact city volume")) return;
     cancelRef.current = false;
     await runLocals(report.snapshot.variants.map((v) => v.keyword), ids, report.mode === "live");
@@ -392,152 +400,158 @@ export default function NicheLocator({ mode }: { mode: "live" | "demo" }) {
     }
   };
 
+  const costText = mode === "demo" ? "$0 (demo)" : `~$${estCost.toFixed(2)}`;
+  const stop = () => { cancelRef.current = true; };
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {mode === "demo" && (
-        <div className="rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
-          Demo mode — sample data. Add DataForSEO credentials to <code>.env.local</code> for real results.
-        </div>
+        <Notice tone="warning">
+          <b>Demo mode</b> — sample data, no credits spent. Connect a DataForSEO login to get real results.
+        </Notice>
       )}
 
-      {/* Search form */}
-      <section className="space-y-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="grid gap-4 md:grid-cols-3">
-          <label className="block text-sm font-medium">
-            Niche
-            <input className="input mt-1 w-full text-base" placeholder="e.g. garage door repair" value={niche}
-              onChange={(e) => onNicheChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !busy && run()} />
-            <span className="mt-3 block">Keyword for SERP check</span>
-            <select className="input mt-1 w-full" value={primaryIdx} onChange={(e) => setPrimaryIdx(Number(e.target.value))}>
-              {variants.map((v, i) => <option key={v} value={i}>{v}</option>)}
-            </select>
-          </label>
-          <label className="block text-sm font-medium">
-            Keyword variants <span className="font-normal text-zinc-500">(one per line — used for ads data)</span>
-            <textarea className="input mt-1 h-28 w-full font-mono text-xs" value={variantsText}
-              onChange={(e) => { setVariantsText(e.target.value); setVariantsEdited(true); }} />
-          </label>
-          <div className="flex flex-col justify-between gap-3">
-            <fieldset className="space-y-1 text-sm">
-              <legend className="font-medium">City data (ads + organic)</legend>
-              {ORGANIC_MODES.map((m) => (
-                <label key={m.value} className="flex items-start gap-2">
-                  <input type="radio" name="organic-mode" className="mt-1" checked={organicMode === m.value}
-                    onChange={() => setOrganicMode(m.value)} />
-                  <span>{m.label} <span className="text-xs text-zinc-500">— {m.hint}</span></span>
-                </label>
-              ))}
-            </fieldset>
-            <AdsSourcePicker name="ads-source-research" />
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={exactLocal} onChange={(e) => setExactLocal(e.target.checked)} />
-              <span>
-                Fetch exact city search volume &amp; CPC from Google Ads
-                <span className="block text-xs text-zinc-500">
-                  ~$0.09 and ~5 s per city (Google limits 12 requests/min). Off = estimated from national data; you can fetch it
-                  later for selected rows.
-                </span>
-              </span>
-            </label>
-            <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-              <input type="checkbox" checked={refresh} onChange={(e) => setRefresh(e.target.checked)} />
-              Refresh — ignore saved results (results under 30 days old are reused for free by default)
-            </label>
-            <div className="rounded-md bg-zinc-50 p-3 text-sm dark:bg-zinc-800/60">
-              <div>{cityIds.length.toLocaleString()} cities · {variants.length} variants</div>
-              <div>
-                Est. cost: <b>{mode === "demo" ? "$0 (demo)" : `~$${estCost.toFixed(2)}`}</b> · ~{estMinutes} min
-                {!refresh && mode === "live" && <span className="block text-xs text-zinc-500">Less if some cities are already cached.</span>}
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <button className="btn-primary flex-1" disabled={busy} onClick={run}>{busy ? "Running…" : "Find opportunities"}</button>
-              {busy && <button className="btn" onClick={() => { cancelRef.current = true; }}>Stop</button>}
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-zinc-100 pt-3 dark:border-zinc-800">
-          <button type="button" className="mb-2 text-sm font-medium" onClick={() => setShowPicker((v) => !v)}>
-            {showPicker ? "▾" : "▸"} Cities to research ({cityIds.length.toLocaleString()} selected)
-          </button>
-          {showPicker && (
-            <CityPicker selected={selectedCities} onChange={persistSelection}
-              footer={<span className="text-zinc-500">Est. {mode === "demo" ? "$0 (demo)" : `$${estCost.toFixed(2)}`}</span>} />
-          )}
-        </div>
-
-        {saved.length > 0 && (
-          <label className="block max-w-md text-sm">
-            Saved reports
-            <select className="input mt-1 w-full" value="" disabled={busy} onChange={(e) => e.target.value && openSaved(e.target.value)}>
-              <option value="">Open a previous report…</option>
+      {/* Search */}
+      <section className="card p-5 sm:p-6">
+        <SectionHeader title="Research a niche"
+          description="Find US cities where advertisers pay a lot for clicks but the organic results are weak.">
+          {saved.length > 0 && (
+            <select className="input max-w-xs" value="" disabled={busy} aria-label="Open a saved report"
+              onChange={(e) => e.target.value && openSaved(e.target.value)}>
+              <option value="">Open saved report…</option>
               {saved.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.niche} · {r.cityCount.toLocaleString()} cities · {new Date(r.createdAt).toLocaleDateString()}
                 </option>
               ))}
             </select>
-          </label>
-        )}
+          )}
+        </SectionHeader>
+
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+          <input className="input input-lg min-w-0 flex-1" placeholder="Enter a service niche, e.g. garage door repair" value={niche}
+            aria-label="Niche"
+            onChange={(e) => onNicheChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !busy && run()} />
+          {busy
+            ? <button type="button" className="btn btn-lg" onClick={stop}>Stop</button>
+            : <button type="button" className="btn-primary btn-lg" onClick={run}>Find opportunities</button>}
+        </div>
+        <p className="mt-2 text-[13px] text-ink-2">
+          {cityIds.length.toLocaleString()} cities · {variants.length} keyword variant{variants.length === 1 ? "" : "s"} ·{" "}
+          <span className="font-medium text-ink">{costText}</span> · about {estMinutes} min
+          {!refresh && mode === "live" && " · less if some cities are cached"}
+          {" "}
+          <button type="button" className="btn-ghost" aria-expanded={showOptions} onClick={() => setShowOptions((v) => !v)}>
+            {showOptions ? "Hide options" : "Options"}
+          </button>
+        </p>
+
+        {showOptions && <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <div className="space-y-4">
+            <label className="block space-y-1.5">
+              <span className="label">Keyword variants</span>
+              <span className="hint block">One per line — used for the national ads data. Suggested from the niche until you edit them.</span>
+              <textarea className="input h-32 w-full font-mono text-xs leading-relaxed" value={variantsText}
+                placeholder={"garage door repair\ngarage door installation"}
+                onChange={(e) => { setVariantsText(e.target.value); setVariantsEdited(true); }} />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="label">Keyword checked in each city</span>
+              <select className="input w-full" value={variants.length ? Math.min(primaryIdx, variants.length - 1) : ""} disabled={!variants.length}
+                onChange={(e) => setPrimaryIdx(Number(e.target.value))}>
+                {!variants.length && <option value="">Enter a niche first</option>}
+                {variants.map((v, i) => <option key={v} value={i}>{v}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <div className="space-y-4">
+            <fieldset className="space-y-1">
+              <legend className="label mb-1.5">City data</legend>
+              {ORGANIC_MODES.map((m) => (
+                <OptionRow key={m.value} name="organic-mode" checked={organicMode === m.value}
+                  onChange={() => setOrganicMode(m.value)} title={m.label} hint={m.hint} />
+              ))}
+            </fieldset>
+            <AdsSourcePicker />
+            <div className="space-y-3 border-t border-line pt-4">
+              <Switch checked={exactLocal} onChange={setExactLocal} label="Exact city search volume & CPC"
+                hint="Google Ads, ~$0.09 and ~5 s per city. Off = estimated from national data; fetch it later for chosen rows." />
+              <Switch checked={refresh} onChange={setRefresh} label="Ignore cached results"
+                hint="Results under 30 days old are reused for free unless this is on." />
+            </div>
+          </div>
+        </div>}
       </section>
 
-      {error && <div className="rounded-md bg-rose-100 px-3 py-2 text-sm text-rose-900 dark:bg-rose-900/40 dark:text-rose-200">{error}</div>}
+      {/* Cities */}
+      <section className="card p-5 sm:p-6">
+        <button type="button" className="flex w-full items-center justify-between gap-3 text-left" aria-expanded={showPicker}
+          onClick={() => setShowPicker((v) => !v)}>
+          <span>
+            <span className="block text-[17px] font-semibold tracking-tight">Cities</span>
+            <span className="block text-[13px] text-ink-2">{cityIds.length.toLocaleString()} selected · remembered in this browser</span>
+          </span>
+          <span className="btn-ghost">{showPicker ? "Hide" : "Edit"}</span>
+        </button>
+        {showPicker && <div className="mt-5"><CityPicker selected={selectedCities} onChange={persistSelection} /></div>}
+      </section>
 
-      {progress && (
-        <div className="space-y-1">
-          <div className="text-sm">{progress.label} — {progress.done.toLocaleString()}/{progress.total.toLocaleString()}</div>
-          <div className="h-2 rounded bg-zinc-200 dark:bg-zinc-800">
-            <div className="h-2 rounded bg-sky-600 transition-all" style={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }} />
-          </div>
-        </div>
-      )}
+      {error && <Notice tone="error" onClose={() => setError("")}>{error}</Notice>}
+      {progress && <ProgressBar {...progress} onStop={stop} />}
 
       {report && (
         <>
-          {(report.cachedHits ?? 0) > 0 && (
-            <div className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200">
-              {report.cachedHits!.toLocaleString()} results reused from earlier checks — free.
-            </div>
-          )}
-          <SnapshotPanel snapshot={report.snapshot} mode={report.mode} spent={report.spent} />
+          <SnapshotPanel snapshot={report.snapshot} mode={report.mode} spent={report.spent} cachedHits={report.cachedHits ?? 0} />
           <DataTable
             key={report.id}
             storageKey="research"
             rows={rows}
             exportName={`${report.niche} niche report`}
-            actions={(ctx) => (
-              <>
-                <button className="btn-primary" onClick={() => exportReport(ctx)}
-                  title="Excel workbook: Summary, Shortlist, All Cities, Keyword Variants, SERP Details">
-                  Full report (Excel)
-                </button>
-                <SaveToList count={ctx.target.length} flash={ctx.flash}
-                  items={() => ctx.target.map((r) => ({
-                    niche: report.niche, cityId: r.id, keyword: r.keyword, row: r, serp: report.serps[r.id] ?? null,
-                  }))} />
-                {(() => {
-                  const n = ctx.target.filter((r) => (r.verdict === "Target" || r.verdict === "Target?") && r.status !== "done").length;
-                  return (
-                    <button className="btn border-emerald-600 text-emerald-700 dark:text-emerald-400" disabled={busy || !n}
-                      onClick={() => confirmTargets(ctx.target)}
-                      title="Queued SERP check (~$0.0006/city) only on Target / Target? rows that aren't SERP-checked yet">
-                      Confirm targets ({n})
-                    </button>
-                  );
-                })()}
-                <button className="btn" disabled={busy || !ctx.target.length} onClick={() => fetchLocal(ctx.target.map((r) => r.id))}
-                  title="Google Ads volume/CPC targeted to each city (~$0.09 per city, ~5 s each)">
-                  Exact city volume
-                </button>
-                <button className="btn" disabled={busy || !ctx.target.length} onClick={() => recheckSerp(ctx.target.map((r) => r.id))}
-                  title="Live Google top-10 check (~$0.002/city; cached results reused)">
-                  Live SERP check
-                </button>
-              </>
+            exportActions={(ctx, close) => (
+              <MenuItem onClick={() => { close(); void exportReport(ctx); }}
+                hint="Summary, Shortlist, All Cities, Variants, SERP Details">
+                Full report (Excel)
+              </MenuItem>
             )}
+            actions={(ctx) => {
+              const unconfirmed = ctx.target.filter((r) => (r.verdict === "Target" || r.verdict === "Target?") && r.status !== "done").length;
+              const ids = ctx.target.map((r) => r.id);
+              return (
+                <>
+                  <button type="button" className="btn-tinted" disabled={busy || !unconfirmed} onClick={() => confirmTargets(ctx.target)}
+                    title="Queued SERP check (~$0.0006/city) only on Target / Target? rows that aren't SERP-checked yet">
+                    Confirm targets ({unconfirmed})
+                  </button>
+                  <Menu label="More data" disabled={busy || !ids.length} width="w-72">
+                    {(close) => (
+                      <>
+                        <MenuItem onClick={() => { close(); void recheckSerp(ids); }}
+                          hint={`Live Google top 10 · ~$0.002/city · ${ids.length.toLocaleString()} cities`}>
+                          Live SERP check
+                        </MenuItem>
+                        <MenuItem onClick={() => { close(); void fetchLocal(ids); }}
+                          hint={`Google Ads volume & CPC per city · ~$0.09 and ~5 s each · ${ids.length.toLocaleString()} cities`}>
+                          Exact city volume
+                        </MenuItem>
+                      </>
+                    )}
+                  </Menu>
+                  <SaveToList count={ctx.target.length} flash={ctx.flash} buttonClass="btn-primary"
+                    items={() => ctx.target.map((r) => ({
+                      niche: report.niche, cityId: r.id, keyword: r.keyword, row: r, serp: report.serps[r.id] ?? null,
+                    }))} />
+                </>
+              );
+            }}
           />
         </>
+      )}
+
+      {!report && !progress && (
+        <div className="py-10 text-center text-[13px] text-ink-2">
+          Enter a niche, pick your cities and press <span className="font-medium text-ink">Find opportunities</span>.
+        </div>
       )}
     </div>
   );

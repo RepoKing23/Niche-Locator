@@ -2,17 +2,23 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useDismiss } from "./ui";
 import { ACCOUNT_CHANGED_EVENT, formatBalance, loadAccountStatus, type AccountStatus } from "@/lib/accountStatus";
+import { supabaseConfigured } from "@/lib/supabase/config";
 
 const REFRESH_MS = 60_000;
 
 /**
- * Header badge: the DataForSEO login in use and its remaining credit. Refreshes on click,
- * on window focus, every minute, and right after the login is changed on the Account page.
+ * Header pill: remaining DataForSEO credit with a status dot. Click for the login in use,
+ * a refresh, and a link to change it. Refreshes on window focus, every minute, and right
+ * after the login is changed on the Account page.
  */
-export default function CreditsWidget({ settingsHref }: { settingsHref?: string }) {
+export default function CreditsWidget() {
   const [status, setStatus] = useState<AccountStatus | null>(null);
   const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss(open, close);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -34,45 +40,43 @@ export default function CreditsWidget({ settingsHref }: { settingsHref?: string 
     };
   }, [load]);
 
-  const settings = settingsHref && (
-    <Link href={settingsHref} className="text-xs text-sky-700 hover:underline dark:text-sky-400" title="Change the DataForSEO login">
-      Change
-    </Link>
-  );
-
-  if (!status) {
-    return <span className="rounded-md bg-zinc-200 px-2 py-1 text-xs text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">DataForSEO…</span>;
-  }
-  if (!status.configured) {
-    return (
-      <span className="flex items-center gap-2">
-        <span className="rounded-md bg-amber-100 px-2 py-1 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-          title="Add a DataForSEO login to use real data">
-          DataForSEO not connected
-        </span>
-        {settings}
-      </span>
-    );
-  }
-
-  const low = status.balance != null && status.balance < 1;
-  const tone = status.error
-    ? "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200"
-    : low
-      ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-      : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200";
+  const connected = status?.configured === true;
+  const err = connected ? status.error : undefined;
+  const balance = connected ? status.balance : null;
+  const low = balance != null && balance < 1;
+  const dot = !status ? "bg-ink-3" : !connected ? "bg-amber-500" : err ? "bg-rose-500" : low ? "bg-amber-500" : "bg-emerald-500";
+  const text = !status ? "…" : !connected ? "Not connected" : err ? "Error" : formatBalance(balance);
 
   return (
-    <span className="flex items-center gap-2">
-      <button type="button" onClick={load} disabled={loading}
-        className={`flex items-center gap-2 rounded-md px-2 py-1 text-xs ${tone} disabled:opacity-70`}
-        title={status.error ? `${status.error} — click to retry` : "DataForSEO account in use and credit left — click to refresh"}>
-        <span className="font-medium">DataForSEO</span>
-        {status.login && <span className="max-w-[16rem] truncate">{status.login}</span>}
-        <span className="font-semibold tabular-nums">{status.error ? "error" : formatBalance(status.balance)}</span>
-        {loading && <span aria-hidden>↻</span>}
+    <div className="relative" ref={ref}>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+        className="flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-medium tabular-nums transition hover:bg-[color-mix(in_srgb,var(--surface-2),var(--text)_6%)]"
+        title="DataForSEO credit">
+        <span className={`h-2 w-2 rounded-full ${dot} ${loading ? "animate-pulse" : ""}`} />
+        <span className={connected && !err ? "" : "hidden sm:inline"}>{text}</span>
       </button>
-      {settings}
-    </span>
+      {open && (
+        <div className="popover absolute right-0 z-40 mt-2 w-72 space-y-3 p-4 text-[13px]">
+          <div>
+            <div className="eyebrow">DataForSEO</div>
+            {!status ? <p className="mt-1 text-ink-2">Loading…</p>
+              : !connected ? <p className="mt-1 text-ink-2">Not connected — the app shows sample data.</p>
+                : (
+                  <div className="mt-1 space-y-0.5">
+                    <div className="truncate font-medium">{status.login ?? "Connected"}</div>
+                    {err ? <div className="text-rose-600 dark:text-rose-400">{err}</div>
+                      : <div className="text-ink-2"><span className="text-[22px] font-semibold tracking-tight text-ink">{formatBalance(balance)}</span> credit left</div>}
+                  </div>
+                )}
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" className="btn" disabled={loading} onClick={load}>{loading ? "Refreshing…" : "Refresh"}</button>
+            {supabaseConfigured && (
+              <Link href="/account#dataforseo" className="btn-ghost" onClick={close}>Change login</Link>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

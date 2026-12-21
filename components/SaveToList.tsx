@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { Chevron, useDismiss } from "./ui";
 import { getStore } from "@/lib/store";
 import type { KeywordList, NewListItem } from "@/lib/types";
 
@@ -15,14 +16,19 @@ type Props = {
   label?: string;
   /** When set, the menu moves/copies existing items instead of saving new rows. */
   onPick?: (list: KeywordList) => Promise<void>;
+  buttonClass?: string;
 };
 
 /** "Save to list ▾" menu: pick an existing keyword list or create a new one. */
-export default function SaveToList({ items, count, flash, onSaved, excludeListId, label = "Save to list", onPick }: Props) {
+export default function SaveToList({ items, count, flash, onSaved, excludeListId, label = "Save to list", onPick, buttonClass = "btn" }: Props) {
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss(open, close);
   const [lists, setLists] = useState<KeywordList[] | null>(null);
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const shown = lists?.filter((l) => l.id !== excludeListId);
 
   const toggle = async () => {
     const next = !open;
@@ -68,26 +74,28 @@ export default function SaveToList({ items, count, flash, onSaved, excludeListId
   };
 
   return (
-    <div className="relative">
-      <button className="btn" disabled={!count || busy} onClick={toggle}
+    <div className="relative" ref={ref}>
+      <button type="button" className={buttonClass} disabled={!count || busy} onClick={toggle} aria-expanded={open}
         title={count ? undefined : "Select rows first"}>
-        {label} ({count}) ▾
+        {label} ({count.toLocaleString()})
+        <Chevron open={open} />
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-1 w-72 rounded-md border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+        <div className="popover absolute right-0 z-40 mt-2 w-72 p-1.5">
           <div className="max-h-60 overflow-auto">
-            {lists === null && <div className="p-2 text-sm text-zinc-500">Loading…</div>}
-            {lists?.filter((l) => l.id !== excludeListId).map((l) => (
-              <button key={l.id} disabled={busy} onClick={() => saveTo(l)}
-                className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            {lists === null && <div className="px-3 py-2 text-[13px] text-ink-2">Loading…</div>}
+            {shown?.map((l) => (
+              <button key={l.id} type="button" disabled={busy} onClick={() => saveTo(l)}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] font-medium hover:bg-surface-2 disabled:opacity-40">
                 <span className="truncate">{l.name}</span>
-                <span className="text-xs text-zinc-500">{l.itemCount}</span>
+                <span className="text-xs font-normal tabular-nums text-ink-2">{l.itemCount}</span>
               </button>
             ))}
-            {lists?.length === 0 && <div className="p-2 text-sm text-zinc-500">No lists yet.</div>}
+            {shown?.length === 0 && <div className="px-3 py-2 text-[13px] text-ink-2">No other lists yet — create one below.</div>}
           </div>
-          <form onSubmit={createAndSave} className="mt-2 flex gap-1 border-t border-zinc-100 pt-2 dark:border-zinc-800">
-            <input className="input flex-1" placeholder="New list name…" value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <form onSubmit={createAndSave} className="mt-1 flex gap-1.5 border-t border-line p-1.5 pt-2.5">
+            <input className="input min-w-0 flex-1 py-1" placeholder="New list name" aria-label="New list name"
+              value={newName} onChange={(e) => setNewName(e.target.value)} />
             <button className="btn-primary" disabled={busy || !newName.trim()}>Create</button>
           </form>
         </div>

@@ -7,20 +7,20 @@ export type Column = ColumnDef & { render?: (r: CityRow) => ReactNode };
 
 function Badge({ tone, children }: { tone: "good" | "mid" | "bad" | "none"; children: ReactNode }) {
   const cls = {
-    good: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
-    mid: "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200",
-    bad: "bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200",
-    none: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
+    good: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+    mid: "bg-amber-500/14 text-amber-800 dark:text-amber-300",
+    bad: "bg-rose-500/12 text-rose-700 dark:text-rose-300",
+    none: "bg-surface-2 text-ink-2",
   }[tone];
-  return <span className={`inline-block rounded px-1.5 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{children}</span>;
 }
 
 export function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2) return <span className="text-zinc-400">—</span>;
+  if (values.length < 2) return <span className="text-ink-3">—</span>;
   const max = Math.max(...values, 1);
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * 60},${18 - (v / max) * 16}`).join(" ");
   return (
-    <svg width="60" height="20" viewBox="0 0 60 20" aria-hidden className="text-sky-600 dark:text-sky-400">
+    <svg width="60" height="20" viewBox="0 0 60 20" aria-hidden className="text-accent">
       <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   );
@@ -31,8 +31,8 @@ function ScoreCell({ score }: { score: number }) {
   return (
     <div className="flex items-center gap-2">
       <span className="w-7 text-right font-semibold tabular-nums">{score}</span>
-      <span className="h-1.5 w-12 rounded bg-zinc-200 dark:bg-zinc-700">
-        <span className={`block h-1.5 rounded ${tone}`} style={{ width: `${score}%` }} />
+      <span className="h-1 w-12 overflow-hidden rounded-full bg-surface-2">
+        <span className={`block h-1 rounded-full ${tone}`} style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />
       </span>
     </div>
   );
@@ -63,15 +63,15 @@ const RENDER: Record<string, (r: CityRow) => ReactNode> = {
   searchVolume: (r) => (
     <span>
       {int(r.searchVolume)}
-      {r.volumeSource === "Estimated" && <span className="ml-1 text-xs text-zinc-400">est.</span>}
+      {r.volumeSource === "Estimated" && <span className="ml-1 text-xs text-ink-3">est.</span>}
     </span>
   ),
   cpc: (r) => !r.cpc && r.competitionIndex == null ? (
-    <span className="text-zinc-400" title="Google Ads has no CPC or competition data for this keyword here — likely no ads market">No ads</span>
+    <span className="text-ink-3" title="Google Ads has no CPC or competition data for this keyword here — likely no ads market">No ads</span>
   ) : (
     <span>
       {money(r.cpc)}
-      {r.cpcSource === "National" && <span className="ml-1 text-xs text-zinc-400" title="US average — no city ads data">US</span>}
+      {r.cpcSource === "National" && <span className="ml-1 text-xs text-ink-3" title="US average — no city ads data">US</span>}
     </span>
   ),
   lowBid: (r) => money(r.lowBid),
@@ -82,12 +82,12 @@ const RENDER: Record<string, (r: CityRow) => ReactNode> = {
     ) : "—",
   competitionIndex: (r) => int(r.competitionIndex),
   organicDifficulty: (r) => {
-    if (r.status === "pending") return <span className="text-zinc-400">…</span>;
-    if (r.organicDifficulty == null) return <span className="text-zinc-400" title="Not checked yet">—</span>;
+    if (r.status === "pending") return <span className="text-ink-3">…</span>;
+    if (r.organicDifficulty == null) return <span className="text-ink-3" title="Not checked yet">—</span>;
     const tag = SOURCE_TAG[organicSourceOf(r) ?? "Estimated"];
     return (
       <span title={tag.title}>
-        {int(r.organicDifficulty)}{tag.text && <span className="ml-1 text-xs text-zinc-400">{tag.text}</span>}
+        {int(r.organicDifficulty)}{tag.text && <span className="ml-1 text-xs text-ink-3">{tag.text}</span>}
       </span>
     );
   },
@@ -104,10 +104,10 @@ const RENDER: Record<string, (r: CityRow) => ReactNode> = {
   cityRelevant: (r) => int(r.cityRelevant),
   localPackTopReviews: (r) => int(r.localPackTopReviews),
   adsCount: (r) => r.adsCount == null
-    ? <span className="text-zinc-400" title="Not checked — run a SERP check to see ads shown in this city">—</span>
+    ? <span className="text-ink-3" title="Not checked — run a SERP check to see ads shown in this city">—</span>
     : r.adsCount === 0
-      ? <span className="text-xs text-zinc-400" title="DataForSEO's check saw no ads. Google often hides ads from automated searches, so this does NOT mean no one advertises — use CPC, bids and Ads Comp. for the ads market.">none seen</span>
-      : <span className="font-medium text-emerald-700 dark:text-emerald-400" title="Ads confirmed running for searchers in this city">{r.adsCount}</span>,
+      ? <span className="text-xs text-ink-3" title="DataForSEO's check saw no ads. Google often hides ads from automated searches, so this does NOT mean no one advertises — use CPC, bids and Ads Comp. for the ads market.">none seen</span>
+      : <span className="font-semibold text-emerald-600 dark:text-emerald-400" title="Ads confirmed running for searchers in this city">{r.adsCount}</span>,
   adValue: (r) => `$${Math.round(r.adValue).toLocaleString("en-US")}`,
   trend: (r) => <Sparkline values={r.trend} />,
   yoy: (r) => (r.yoy == null ? "—" : `${r.yoy > 0 ? "+" : ""}${r.yoy}%`),
@@ -116,7 +116,7 @@ const RENDER: Record<string, (r: CityRow) => ReactNode> = {
     <span className="block max-w-xs truncate" title={r.topDomains.join(", ")}>{r.topDomains.join(", ") || "—"}</span>
   ),
   google: (r) => (
-    <a href={googleUrl(r)} target="_blank" rel="noreferrer" className="text-sky-700 underline dark:text-sky-400">
+    <a href={googleUrl(r)} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
       SERP ↗
     </a>
   ),

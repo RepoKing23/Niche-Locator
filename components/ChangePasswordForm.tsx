@@ -31,21 +31,21 @@ export default function ChangePasswordForm() {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-      <h2 className="font-semibold">Change password</h2>
-      <label className="block text-sm">
-        New password
-        <input type="password" required minLength={6} autoComplete="new-password" className="input mt-1 w-full"
+    <form onSubmit={submit} className="card space-y-4 p-6">
+      <h2 className="text-[17px] font-semibold tracking-tight">Password</h2>
+      <label className="block space-y-1.5">
+        <span className="label">New password</span>
+        <input type="password" required minLength={6} autoComplete="new-password" className="input w-full py-2.5"
           value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
-      <label className="block text-sm">
-        Confirm new password
-        <input type="password" required minLength={6} autoComplete="new-password" className="input mt-1 w-full"
+      <label className="block space-y-1.5">
+        <span className="label">Confirm new password</span>
+        <input type="password" required minLength={6} autoComplete="new-password" className="input w-full py-2.5"
           value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       </label>
-      <button className="btn-primary w-full" disabled={busy}>{busy ? "Please wait…" : "Update password"}</button>
-      {message && <p className="text-sm text-emerald-700 dark:text-emerald-400">{message}</p>}
-      {error && <p className="text-sm text-rose-700 dark:text-rose-400">{error}</p>}
+      <button className="btn-primary w-full py-2.5" disabled={busy}>{busy ? "Please wait…" : "Update password"}</button>
+      {message && <p className="text-[13px] text-emerald-700 dark:text-emerald-400">{message}</p>}
+      {error && <p className="text-[13px] text-rose-600 dark:text-rose-400">{error}</p>}
     </form>
   );
 }

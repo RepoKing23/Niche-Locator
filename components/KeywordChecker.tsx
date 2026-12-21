@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import DataTable from "./DataTable";
 import AdsSourcePicker, { useAdsSource } from "./AdsSourcePicker";
+import { Notice, OptionRow, ProgressBar, SectionHeader, Switch } from "./ui";
 import SaveToList from "./SaveToList";
 import { PRICES, QUEUE_POLL_MS } from "@/lib/api";
 import { CITIES, type City } from "@/lib/cities";
@@ -132,99 +133,97 @@ export default function KeywordChecker({ mode }: { mode: "live" | "demo" }) {
 
   const busy = progress !== null;
 
+  const stop = () => { stopRef.current = true; };
+
   return (
-    <div className="space-y-5">
-      <section className="grid gap-4 rounded-lg border border-zinc-200 bg-white p-4 md:grid-cols-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <label className="block text-sm font-medium md:col-span-2">
-          Keywords <span className="font-normal text-zinc-500">(one per line or comma-separated, up to {MAX_KEYWORDS})</span>
-          <textarea className="input mt-1 h-48 w-full font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)}
-            placeholder={"stair lift installation\nstair lift repair\ncurved stair lift cost\nwheelchair ramp installer"} />
-          <span className="mt-1 block text-xs font-normal text-zinc-500">
-            {n} keyword{n === 1 ? "" : "s"}{parsed.invalid.length > 0 && ` · ${parsed.invalid.length} skipped (over 80 characters or 10 words)`}
-            {parsed.total > MAX_KEYWORDS && ` · only the first ${MAX_KEYWORDS} are checked`}
-          </span>
-        </label>
-        <div className="flex flex-col gap-3">
-          <label className="block text-sm font-medium">
-            Target city
-            <input className="input mt-1 w-full" list="kc-cities" placeholder="Start typing, e.g. Tampa, FL" value={cityInput}
-              onChange={(e) => setCityInput(e.target.value)} />
-            <datalist id="kc-cities">
-              {CITIES.map((c) => <option key={c.id} value={cityLabel(c)} />)}
-            </datalist>
-            {cityInput && !city && <span className="text-xs text-rose-600">Pick a city from the list.</span>}
-          </label>
-          <fieldset className="space-y-1 text-sm">
-            <legend className="font-medium">Organic check</legend>
-            {([
-              ["live", "Live SERP check", "real top 10 + ads shown in this city, ~$0.002/keyword"],
-              ["queued", "Queued SERP check", "same, ~$0.0006/keyword, 1–5 min"],
-              ["off", "Keyword difficulty only", "cheapest, national KD"],
-            ] as const).map(([v, label, hint]) => (
-              <label key={v} className="flex items-start gap-2">
-                <input type="radio" name="kc-serp" className="mt-1" checked={serpMode === v} onChange={() => setSerpMode(v)} />
-                <span>{label} <span className="text-xs text-zinc-500">— {hint}</span></span>
-              </label>
-            ))}
-          </fieldset>
-          <AdsSourcePicker name="ads-source-check" />
-          <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-            <input type="checkbox" checked={refresh} onChange={(e) => setRefresh(e.target.checked)} />
-            Refresh — ignore results cached in the last 30 days
-          </label>
-          <div className="rounded-md bg-zinc-50 p-3 text-sm dark:bg-zinc-800/60">
-            Est. cost: <b>{mode === "demo" ? "$0 (demo)" : `~$${estCost.toFixed(3)}`}</b>
-            <span className="block text-xs text-zinc-500">
-              {source === "labs" ? "Labs: ads data for \"keyword + city\" (US-level, monthly)" : "Google Ads targeted to the city, ~$0.09 per 1,000 keywords"} · cached results are free
+    <div className="space-y-6">
+      <section className="card p-5 sm:p-6">
+        <SectionHeader title="Keyword check"
+          description="Paste keywords and pick a city: are ads strong there, and is the organic competition beatable?" />
+        <div className="mt-5 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <label className="block space-y-1.5">
+            <span className="label">Keywords</span>
+            <span className="hint block">One per line or comma-separated, up to {MAX_KEYWORDS}.</span>
+            <textarea className="input h-56 w-full font-mono text-xs leading-relaxed" value={text} onChange={(e) => setText(e.target.value)}
+              placeholder={"stair lift installation\nstair lift repair\ncurved stair lift cost\nwheelchair ramp installer"} />
+            <span className="hint block">
+              {n} keyword{n === 1 ? "" : "s"}{parsed.invalid.length > 0 && ` · ${parsed.invalid.length} skipped (over 80 characters or 10 words)`}
+              {parsed.total > MAX_KEYWORDS && ` · only the first ${MAX_KEYWORDS} are checked`}
             </span>
+          </label>
+          <div className="space-y-5">
+            <label className="block space-y-1.5">
+              <span className="label">Target city</span>
+              <input className="input w-full" list="kc-cities" placeholder="Start typing, e.g. Tampa, FL" value={cityInput}
+                aria-invalid={Boolean(cityInput && !city)} onChange={(e) => setCityInput(e.target.value)} />
+              <datalist id="kc-cities">
+                {CITIES.map((c) => <option key={c.id} value={cityLabel(c)} />)}
+              </datalist>
+              {cityInput && !city && <span className="block text-xs text-rose-600">Pick a city from the list.</span>}
+            </label>
+            <fieldset className="space-y-1">
+              <legend className="label mb-1.5">Organic check</legend>
+              {([
+                ["live", "Live SERP check", "Real top 10 + ads shown in this city · ~$0.002/keyword"],
+                ["queued", "Queued SERP check", "Same, cheaper · ~$0.0006/keyword · 1–5 min"],
+                ["off", "Keyword difficulty only", "Cheapest — no SERP check"],
+              ] as const).map(([v, label, hint]) => (
+                <OptionRow key={v} name="kc-serp" checked={serpMode === v} onChange={() => setSerpMode(v)} title={label} hint={hint} />
+              ))}
+            </fieldset>
+            <AdsSourcePicker />
+            <div className="border-t border-line pt-4">
+              <Switch checked={refresh} onChange={setRefresh} label="Ignore cached results"
+                hint="Results under 30 days old are reused for free unless this is on." />
+            </div>
           </div>
-          <div className="flex gap-2">
-            <button className="btn-primary flex-1" disabled={busy} onClick={run}>{busy ? "Checking…" : "Check keywords"}</button>
-            {busy && <button className="btn" onClick={() => { stopRef.current = true; }}>Stop</button>}
-          </div>
+        </div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
+          <p className="text-[13px] text-ink-2">
+            {n.toLocaleString()} keyword{n === 1 ? "" : "s"}{city && <> in {cityLabel(city)}</>} ·{" "}
+            <span className="font-medium text-ink">{mode === "demo" ? "$0 (demo)" : `~$${estCost.toFixed(3)}`}</span>
+            {" "}· {source === "labs" ? "Labs looks up “keyword + city”" : "Google Ads targeted to the city"} · cached results are free
+          </p>
+          {busy
+            ? <button type="button" className="btn btn-lg" onClick={stop}>Stop</button>
+            : <button type="button" className="btn-primary btn-lg" onClick={run}>Check keywords</button>}
         </div>
       </section>
 
-      {error && <div className="rounded-md bg-rose-100 px-3 py-2 text-sm text-rose-900 dark:bg-rose-900/40 dark:text-rose-200">{error}</div>}
-
-      {progress && (
-        <div className="space-y-1">
-          <div className="text-sm">{progress.label} — {progress.done}/{progress.total}</div>
-          <div className="h-2 rounded bg-zinc-200 dark:bg-zinc-800">
-            <div className="h-2 rounded bg-sky-600 transition-all" style={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }} />
-          </div>
-        </div>
-      )}
+      {error && <Notice tone="error" onClose={() => setError("")}>{error}</Notice>}
+      {progress && <ProgressBar {...progress} onStop={stop} />}
 
       {result && (
         <>
-          <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            {[
-              ["City", cityLabel(result.city)],
-              ["Strong ads (Ads Score ≥ 60)", `${summary.strongAds} / ${rows.length}`],
-              ["No ads data", String(summary.noAds)],
-              ["Easy organic (Ease ≥ 60)", String(summary.easy)],
-              ["Hard organic (Ease < 40)", String(summary.hard)],
-              ["Targets", String(summary.targets)],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-md border border-zinc-200 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900">
-                <div className="text-xs text-zinc-500">{label}</div>
-                <div className="text-lg font-semibold tabular-nums">{value}</div>
-              </div>
-            ))}
+          <section className="card p-5 sm:p-6">
+            <div className="eyebrow">Results · {cityLabel(result.city)}</div>
+            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
+              {([
+                ["Targets", String(summary.targets), "text-emerald-600 dark:text-emerald-400"],
+                ["Strong ads", `${summary.strongAds} / ${rows.length}`, ""],
+                ["Easy organic", String(summary.easy), ""],
+                ["Hard organic", String(summary.hard), ""],
+                ["No ads data", String(summary.noAds), ""],
+                ["Spent", mode === "demo" ? "$0" : `$${result.spent.toFixed(3)}`, ""],
+              ] as const).map(([label, value, cls]) => (
+                <div key={label}>
+                  <dt className="text-xs text-ink-2">{label}</dt>
+                  <dd className={`mt-0.5 text-[20px] font-semibold tracking-tight tabular-nums ${cls}`}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="hint mt-4">
+              Strong ads = Ads Score ≥ {TARGET_ADS} · Easy organic = Organic Ease ≥ {TARGET_EASE} · Hard = Ease under 40
+              {result.cached > 0 && <> · <span className="text-emerald-700 dark:text-emerald-400">{result.cached} results reused from cache (free)</span></>}
+            </p>
           </section>
-          {result.cached > 0 && (
-            <div className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200">
-              {result.cached} results reused from earlier checks — free. Spent this check: ${result.spent.toFixed(3)}
-            </div>
-          )}
           <DataTable
             key={`${result.city.id}:${result.keywords.length}:${result.keywords[0]}`}
             storageKey="check"
             rows={rows}
             exportName={`keyword check ${cityLabel(result.city)}`}
             actions={(ctx) => (
-              <SaveToList count={ctx.target.length} flash={ctx.flash}
+              <SaveToList count={ctx.target.length} flash={ctx.flash} buttonClass="btn-primary"
                 items={() => ctx.target.map((r) => ({
                   niche: r.keyword, cityId: result.city.id, keyword: r.keyword, row: { ...r, id: result.city.id },
                   serp: result.serps[r.keyword] ?? null,

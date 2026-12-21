@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import AdsSourcePicker, { useAdsSource } from "./AdsSourcePicker";
+import { CheckRow, Chevron, ProgressBar, Segmented, Switch, useDismiss } from "./ui";
 import { LOCAL_INTERVAL_MS, PRICES, QUEUE_POLL_MS, sleep } from "@/lib/api";
 import { getCityAds, getCityKd, getLiveSerps, getLocal, getQueuedSerps, type Batch } from "@/lib/fetchers";
 import { refreshRow, withScores } from "@/lib/scoring";
@@ -25,6 +26,8 @@ type Progress = { label: string; done: number; total: number };
  */
 export default function AccurateRun({ items: allItems, mode, flash, onUpdated }: Props) {
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss(open, close);
   const [onlyTargets, setOnlyTargets] = useState(false);
   const [doAds, setDoAds] = useState(true);
   const [doKd, setDoKd] = useState(true);
@@ -161,71 +164,60 @@ export default function AccurateRun({ items: allItems, mode, flash, onUpdated }:
   };
 
   if (progress) {
-    return (
-      <div className="flex items-center gap-2 text-sm">
-        <span>{progress.label}: {progress.done}/{progress.total}</span>
-        <span className="h-2 w-24 rounded bg-zinc-200 dark:bg-zinc-800">
-          <span className="block h-2 rounded bg-sky-600" style={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }} />
-        </span>
-        <button className="btn" onClick={() => { stopRef.current = true; }}>Stop</button>
-      </div>
-    );
+    return <ProgressBar compact {...progress} onStop={() => { stopRef.current = true; }} />;
   }
 
+  const nothing = !doAds && !doKd && serpMode === "off" && !doLocal;
+
   return (
-    <div className="relative">
-      <button className="btn border-emerald-600 text-emerald-700 dark:text-emerald-400" disabled={!n} onClick={() => setOpen((v) => !v)}
+    <div className="relative" ref={ref}>
+      <button type="button" className="btn-tinted" disabled={!allItems.length} onClick={() => setOpen((v) => !v)} aria-expanded={open}
         title="Run DataForSEO checks on these saved rows only">
-        Accurate data ({n}) ▾
+        Accurate data ({allItems.length.toLocaleString()})
+        <Chevron open={open} />
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-1 w-96 space-y-2 rounded-md border border-zinc-200 bg-white p-3 text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-          <div className="font-semibold">Refresh {n} saved row{n === 1 ? "" : "s"} with DataForSEO</div>
-          <label className="flex items-start gap-2 rounded bg-emerald-50 p-2 dark:bg-emerald-900/30">
-            <input type="checkbox" className="mt-1" checked={onlyTargets} onChange={(e) => setOnlyTargets(e.target.checked)} />
-            <span>Only Target / Target? rows ({targetCount}) <span className="text-zinc-500">— spend only on cities that already look like high ads + low organic</span></span>
-          </label>
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-1" checked={doAds} onChange={(e) => setDoAds(e.target.checked)} />
-            <span>City Google Ads data <span className="text-zinc-500">— city CPC, bids &amp; competition, {labs ? "~$0.01 per keyword + $0.0001/row (includes difficulty)" : "~$0.09 per keyword (up to 1,000 cities)"}</span></span>
-          </label>
-          {doAds && <div className="ml-6"><AdsSourcePicker name="ads-source-accurate" compact /></div>}
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-1" checked={doKd} onChange={(e) => setDoKd(e.target.checked)} />
-            <span>City keyword difficulty <span className="text-zinc-500">— ~$0.0001/row (+$0.01 per keyword)</span></span>
-          </label>
-          <div className="space-y-1">
-            <div>SERP check <span className="text-zinc-500">— weak sites, local competitors, map pack</span></div>
-            {([
-              ["queued", "Queued", "~$0.0006/row, results in 1–5 min"],
-              ["live", "Live", "~$0.002/row, results in seconds"],
-              ["off", "Skip", ""],
-            ] as const).map(([v, label, hint]) => (
-              <label key={v} className="ml-4 flex items-center gap-2">
-                <input type="radio" name="serp-mode" checked={serpMode === v} onChange={() => setSerpMode(v)} />
-                {label} {hint && <span className="text-xs text-zinc-500">{hint}</span>}
-              </label>
-            ))}
+        <div className="popover absolute right-0 z-40 mt-2 w-[26rem] max-w-[calc(100vw-2rem)] space-y-3 p-4">
+          <div>
+            <div className="text-[15px] font-semibold tracking-tight">Refresh {n.toLocaleString()} saved row{n === 1 ? "" : "s"}</div>
+            <p className="hint">Runs DataForSEO checks on these rows only. Results are saved to the list; notes are kept.</p>
           </div>
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-1" checked={doLocal} onChange={(e) => setDoLocal(e.target.checked)} />
-            <span>Exact city volume &amp; CPC <span className="text-zinc-500">— Google Ads, ~$0.09/row, ~5 s each</span></span>
-          </label>
-          <label className="flex items-center gap-2 text-xs text-zinc-500">
-            <input type="checkbox" checked={refresh} onChange={(e) => setRefresh(e.target.checked)} />
-            Refresh — ignore results cached in the last 30 days
-          </label>
-          <div className="rounded bg-zinc-50 p-2 dark:bg-zinc-800/60">
-            Est. cost: <b>{mode === "demo" ? "$0 (demo data)" : `~$${cost.toFixed(3)}`}</b> · ~{minutes} min
-            {!refresh && mode === "live" && <span className="block text-xs text-zinc-500">Cached results are free, so it may cost less.</span>}
+          <div className="rounded-xl bg-surface-2 px-3 py-2.5">
+            <Switch checked={onlyTargets} onChange={setOnlyTargets} label={`Only Target / Target? rows (${targetCount})`}
+              hint="Spend only on cities that already look like high ads + low organic." />
           </div>
-          <button className="btn-primary w-full" disabled={!n || (!doAds && !doKd && serpMode === "off" && !doLocal)} onClick={() => {
-            if (mode === "live" && cost > 1 && !window.confirm(`This will cost up to about $${cost.toFixed(2)} in DataForSEO credits. Continue?`)) return;
-            void run();
-          }}>
-            Run accurate check
-          </button>
-          <p className="text-xs text-zinc-500">Results are saved to the list. Notes are kept.</p>
+          <div className="-mx-3">
+            <CheckRow checked={doAds} onChange={setDoAds} title="City Google Ads data"
+              hint={`City CPC, bids & competition · ${labs ? "~$0.01 per keyword + $0.0001/row (includes difficulty)" : "~$0.09 per keyword (up to 1,000 cities)"}`} />
+            {doAds && <div className="px-3 pb-2 pl-10"><AdsSourcePicker compact /></div>}
+            <CheckRow checked={doKd} onChange={setDoKd} title="City keyword difficulty" hint="~$0.0001/row (+$0.01 per keyword)" />
+            <CheckRow checked={doLocal} onChange={setDoLocal} title="Exact city volume & CPC" hint="Google Ads · ~$0.09/row · ~5 s each" />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <span className="label block">SERP check</span>
+              <span className="hint block">Weak sites, local competitors, map pack</span>
+            </span>
+            <Segmented label="SERP check" value={serpMode} onChange={setSerpMode}
+              options={[
+                { value: "queued", label: "Queued", title: "~$0.0006/row, results in 1–5 min" },
+                { value: "live", label: "Live", title: "~$0.002/row, results in seconds" },
+                { value: "off", label: "Skip" },
+              ]} />
+          </div>
+          <Switch checked={refresh} onChange={setRefresh} label="Ignore cached results" hint="Results under 30 days old are free by default." />
+          <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+            <div className="text-[13px] text-ink-2">
+              <span className="font-semibold text-ink">{mode === "demo" ? "$0 (demo)" : `~$${cost.toFixed(3)}`}</span> · ~{minutes} min
+              {!refresh && mode === "live" && <span className="block text-xs">Less if some results are cached.</span>}
+            </div>
+            <button type="button" className="btn-primary" disabled={!n || nothing} onClick={() => {
+              if (mode === "live" && cost > 1 && !window.confirm(`This will cost up to about $${cost.toFixed(2)} in DataForSEO credits. Continue?`)) return;
+              void run();
+            }}>
+              Run check
+            </button>
+          </div>
         </div>
       )}
     </div>
