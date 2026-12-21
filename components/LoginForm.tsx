@@ -32,7 +32,7 @@ export default function LoginForm({ next = "/", initialError = "" }: { next?: st
   const router = useRouter();
 
   if (!supabaseConfigured) {
-    return <p className="text-sm">Login is disabled because Supabase isn’t configured. <Link className="underline" href="/">Open the app</Link>.</p>;
+    return <p className="card p-6 text-center text-[13px]">Login is disabled because Supabase isn’t configured. <Link className="font-medium text-accent hover:underline" href="/">Open the app</Link></p>;
   }
 
   const switchMode = (m: Mode) => {
@@ -80,45 +80,50 @@ export default function LoginForm({ next = "/", initialError = "" }: { next?: st
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+    <form onSubmit={submit} className="card space-y-4 p-6">
       {mode === "forgot" ? (
-        <p className="text-sm">Enter your email and we’ll send you a link to set a new password.</p>
+        <div>
+          <h2 className="text-[17px] font-semibold tracking-tight">Reset password</h2>
+          <p className="hint mt-0.5">Enter your email and we’ll send you a link to set a new password.</p>
+        </div>
       ) : (
-        <div className="flex gap-1 text-sm">
+        <div className="segmented flex w-full" role="tablist">
           {TABS.map((t) => (
-            <button key={t.mode} type="button" onClick={() => switchMode(t.mode)}
-              className={`flex-1 rounded px-2 py-1.5 ${mode === t.mode ? "bg-sky-600 text-white" : "bg-zinc-100 dark:bg-zinc-800"}`}>
+            <button key={t.mode} type="button" role="tab" aria-selected={mode === t.mode}
+              onClick={() => switchMode(t.mode)} className="segment flex-1">
               {t.label}
             </button>
           ))}
         </div>
       )}
-      <label className="block text-sm">
-        Email
-        <input type="email" required autoComplete="email" className="input mt-1 w-full" value={email}
+      <label className="block space-y-1.5">
+        <span className="label">Email</span>
+        <input type="email" required autoComplete="email" className="input w-full py-2.5" value={email}
           onChange={(e) => setEmail(e.target.value)} />
       </label>
       {(mode === "signin" || mode === "signup") && (
-        <label className="block text-sm">
-          Password
-          <input type="password" required minLength={6} className="input mt-1 w-full" value={password}
+        <label className="block space-y-1.5">
+          <span className="flex items-baseline justify-between">
+            <span className="label">Password</span>
+            {mode === "signin" && (
+              <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => switchMode("forgot")}>
+                Forgot password?
+              </button>
+            )}
+          </span>
+          <input type="password" required minLength={6} className="input w-full py-2.5" value={password}
             autoComplete={mode === "signup" ? "new-password" : "current-password"}
             onChange={(e) => setPassword(e.target.value)} />
         </label>
       )}
-      <button className="btn-primary w-full" disabled={busy}>{busy ? "Please wait…" : SUBMIT_LABEL[mode]}</button>
-      {mode === "signin" && (
-        <button type="button" className="text-sm text-sky-700 underline dark:text-sky-400" onClick={() => switchMode("forgot")}>
-          Forgot password?
-        </button>
-      )}
+      <button className="btn-primary btn-lg w-full" disabled={busy}>{busy ? "Please wait…" : SUBMIT_LABEL[mode]}</button>
       {mode === "forgot" && (
-        <button type="button" className="text-sm text-sky-700 underline dark:text-sky-400" onClick={() => switchMode("signin")}>
+        <button type="button" className="btn-ghost mx-auto flex" onClick={() => switchMode("signin")}>
           Back to sign in
         </button>
       )}
-      {message && <p className="text-sm text-emerald-700 dark:text-emerald-400">{message}</p>}
-      {error && <p className="text-sm text-rose-700 dark:text-rose-400">{error}</p>}
+      {message && <p className="text-center text-[13px] text-emerald-700 dark:text-emerald-400">{message}</p>}
+      {error && <p className="text-center text-[13px] text-rose-600 dark:text-rose-400">{error}</p>}
     </form>
   );
 }

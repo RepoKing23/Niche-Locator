@@ -66,42 +66,47 @@ export default function DataForSeoSettings() {
   };
 
   return (
-    <form id="dataforseo" onSubmit={submit}
-      className="space-y-3 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-      <h2 className="font-semibold">DataForSEO API</h2>
-      <div className="text-sm text-zinc-600 dark:text-zinc-400">
-        {!status ? "Loading…"
-          : !status.configured ? "Not connected — the app shows sample data."
-            : (
-              <>
-                Using <strong>{status.login}</strong>{" "}
-                ({status.source === "app" ? "saved here" : "from env vars"}) ·{" "}
-                {status.error ? <span className="text-rose-700 dark:text-rose-400">{status.error}</span> : <>{formatBalance(status.balance)} credit</>}
-              </>
-            )}
+    <form id="dataforseo" onSubmit={submit} className="card scroll-mt-20 space-y-4 p-6">
+      <div>
+        <h2 className="text-[17px] font-semibold tracking-tight">DataForSEO API</h2>
+        <div className="mt-2 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[13px]">
+          {!status ? <span className="text-ink-2">Loading…</span>
+            : !status.configured ? <span className="text-ink-2">Not connected — the app shows sample data.</span>
+              : (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{status.login}</span>
+                    <span className="block text-xs text-ink-2">{status.source === "app" ? "Saved here" : "From env vars"}</span>
+                  </span>
+                  {status.error
+                    ? <span className="text-rose-600 dark:text-rose-400">{status.error}</span>
+                    : <span className="shrink-0 text-[17px] font-semibold tabular-nums">{formatBalance(status.balance)}</span>}
+                </div>
+              )}
+        </div>
       </div>
-      <label className="block text-sm">
-        API login
-        <input type="text" required autoComplete="off" className="input mt-1 w-full" placeholder="you@example.com"
+      <label className="block space-y-1.5">
+        <span className="label">API login</span>
+        <input type="text" required autoComplete="off" className="input w-full py-2.5" placeholder="you@example.com"
           value={login} onChange={(e) => setLogin(e.target.value)} />
       </label>
-      <label className="block text-sm">
-        API password
-        <input type="password" required autoComplete="new-password" className="input mt-1 w-full"
+      <label className="block space-y-1.5">
+        <span className="label">API password</span>
+        <input type="password" required autoComplete="new-password" className="input w-full py-2.5"
           value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
-      <p className="text-xs text-zinc-500">
-        From <a href="https://app.dataforseo.com/api-access" target="_blank" rel="noreferrer" className="underline">app.dataforseo.com/api-access</a> —
+      <p className="hint">
+        From <a href="https://app.dataforseo.com/api-access" target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">app.dataforseo.com/api-access</a> —
         the API password, not your website password. It is checked before saving and applies to everyone signed in.
       </p>
-      <button className="btn-primary w-full" disabled={busy}>{busy ? "Checking…" : "Save & resync"}</button>
+      <button className="btn-primary w-full py-2.5" disabled={busy}>{busy ? "Checking…" : "Save & connect"}</button>
       {status?.configured && status.source === "app" && (
-        <button type="button" onClick={useEnv} disabled={busy} className="w-full text-xs text-zinc-600 underline dark:text-zinc-400">
+        <button type="button" onClick={useEnv} disabled={busy} className="btn-ghost mx-auto flex">
           Use the env vars instead
         </button>
       )}
-      {message && <p className="text-sm text-emerald-700 dark:text-emerald-400">{message}</p>}
-      {error && <p className="text-sm text-rose-700 dark:text-rose-400">{error}</p>}
+      {message && <p className="text-[13px] text-emerald-700 dark:text-emerald-400">{message}</p>}
+      {error && <p className="text-[13px] text-rose-600 dark:text-rose-400">{error}</p>}
     </form>
   );
 }

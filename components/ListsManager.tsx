@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import AccurateRun from "./AccurateRun";
 import DataTable, { type ActionContext } from "./DataTable";
 import SaveToList from "./SaveToList";
+import { MenuItem, Notice } from "./ui";
 import type { Column } from "./columns";
 import { accuracyLabel, withScores } from "@/lib/scoring";
 import { getStore } from "@/lib/store";
@@ -17,7 +19,12 @@ export default function ListsManager({ mode, active: visible = true }: { mode: "
   const [items, setItems] = useState<ListItem[]>([]);
   const [loadingItems, setLoadingItems] = useState(false);
   const [newName, setNewName] = useState("");
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renaming, setRenamingState] = useState<string | null>(null);
+  const renamingRef = useRef<string | null>(null);
+  const setRenaming = (id: string | null) => {
+    renamingRef.current = id;
+    setRenamingState(id);
+  };
   const [error, setError] = useState("");
 
   const store = getStore;
@@ -76,12 +83,17 @@ export default function ListsManager({ mode, active: visible = true }: { mode: "
     });
   };
 
-  const renameList = (id: string, name: string) =>
-    act(async () => {
-      if (name.trim()) await store().renameList(id, name);
-      setRenaming(null);
+  const renameList = (id: string, name: string) => {
+    if (renamingRef.current !== id) return Promise.resolve();
+    renamingRef.current = null;
+    setRenaming(null);
+    const current = lists?.find((l) => l.id === id)?.name;
+    if (!name.trim() || name.trim() === current) return Promise.resolve();
+    return act(async () => {
+      await store().renameList(id, name);
       await loadLists();
     });
+  };
 
   const deleteList = (l: KeywordList) => {
     if (!window.confirm(`Delete “${l.name}” and its ${l.itemCount} saved rows?`)) return;
@@ -100,7 +112,7 @@ export default function ListsManager({ mode, active: visible = true }: { mode: "
     if (!item || item.note === note) return;
     setItems((cur) => cur.map((i) => (i.id === id ? { ...i, note } : i)));
     void getStore().updateItem(id, { note }).catch((e: Error) => setError(e.message));
-  }, [byId]);
+  }, [byId, setError]);
 
   const extraColumns: Column[] = useMemo(() => [
     { key: "niche", label: "Niche", defaultVisible: true, help: "Niche researched", value: (r) => byId.get(r.id)?.niche ?? null },
@@ -115,10 +127,10 @@ export default function ListsManager({ mode, active: visible = true }: { mode: "
       value: (r) => accuracyLabel(r),
       render: (r) => {
         const a = accuracyLabel(r);
-        const cls = a === "Exact" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200"
-          : a === "SERP checked" ? "bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200"
-            : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400";
-        return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${cls}`}>{a}</span>;
+        const cls = a === "Exact" ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+          : a === "SERP checked" ? "bg-accent-soft text-accent"
+            : "bg-surface-2 text-ink-2";
+        return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{a}</span>;
       },
     },
     {
@@ -160,55 +172,72 @@ export default function ListsManager({ mode, active: visible = true }: { mode: "
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      <aside className="space-y-3 rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="text-sm font-semibold">Your lists</div>
-        <form onSubmit={createList} className="flex gap-1">
-          <input className="input flex-1" placeholder="New list…" value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <button className="btn-primary" disabled={!newName.trim()}>Add</button>
-        </form>
-        {lists === null && <div className="text-sm text-zinc-500">Loading…</div>}
+    <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+      <aside className="card h-fit space-y-3 p-3 lg:sticky lg:top-20">
+        <div className="px-2 pt-1 text-[17px] font-semibold tracking-tight">Lists</div>
+        {lists === null && <div className="px-2 text-[13px] text-ink-2">Loading…</div>}
         {lists?.length === 0 && (
-          <p className="text-sm text-zinc-500">
-            No lists yet. Run a search on the Research tab, tick rows, and use <b>Save to list</b>.
+          <p className="px-2 text-[13px] text-ink-2">
+            No lists yet. Run a search on Research, tick rows and use <b>Save to list</b> — or create one below.
           </p>
         )}
-        <ul className="space-y-1">
+        <ul className="space-y-0.5">
           {lists?.map((l) => (
             <li key={l.id}>
               {renaming === l.id ? (
                 <form onSubmit={(e) => { e.preventDefault(); void renameList(l.id, (e.currentTarget.elements.namedItem("name") as HTMLInputElement).value); }}>
-                  <input name="name" autoFocus defaultValue={l.name} className="input w-full"
+                  <input name="name" autoFocus defaultValue={l.name} className="input w-full py-1" aria-label="List name"
+                    onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
                     onBlur={(e) => void renameList(l.id, e.target.value)} />
                 </form>
               ) : (
-                <div className={`group flex items-center gap-1 rounded-md px-2 py-1.5 text-sm ${l.id === activeId ? "bg-sky-100 dark:bg-sky-900/40" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"}`}>
-                  <button className="flex-1 truncate text-left" onClick={() => setActiveId(l.id)}>{l.name}</button>
-                  <span className="text-xs text-zinc-500">{l.itemCount}</span>
-                  <button className="hidden text-xs text-zinc-500 group-hover:inline" title="Rename" onClick={() => setRenaming(l.id)}>✎</button>
-                  <button className="hidden text-xs text-rose-600 group-hover:inline" title="Delete" onClick={() => deleteList(l)}>✕</button>
+                <div className={`group flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[13px] transition ${l.id === activeId ? "bg-accent text-white" : "hover:bg-surface-2"}`}>
+                  <button type="button" className="flex-1 truncate text-left font-medium" onClick={() => setActiveId(l.id)}
+                    aria-current={l.id === activeId ? "true" : undefined}>
+                    {l.name}
+                  </button>
+                  <span className={`text-xs tabular-nums ${l.id === activeId ? "text-white/80" : "text-ink-2"}`}>{l.itemCount}</span>
+                  <span className="flex opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                    <button type="button" className="rounded px-1 text-xs opacity-70 hover:opacity-100" title="Rename" aria-label={`Rename ${l.name}`}
+                      onClick={() => setRenaming(l.id)}>✎</button>
+                    <button type="button" className="rounded px-1 text-sm opacity-70 hover:opacity-100" title="Delete" aria-label={`Delete ${l.name}`}
+                      onClick={() => deleteList(l)}>×</button>
+                  </span>
                 </div>
               )}
             </li>
           ))}
         </ul>
+        <form onSubmit={createList} className="flex gap-1.5 border-t border-line pt-3">
+          <input className="input min-w-0 flex-1 py-1" placeholder="New list" aria-label="New list name" value={newName}
+            onChange={(e) => setNewName(e.target.value)} />
+          <button className="btn-primary" disabled={!newName.trim()}>Add</button>
+        </form>
       </aside>
 
-      <main className="min-w-0 space-y-3">
-        {error && <div className="rounded-md bg-rose-100 px-3 py-2 text-sm text-rose-900 dark:bg-rose-900/40 dark:text-rose-200">{error}</div>}
+      <div className="min-w-0 space-y-4">
+        {error && <Notice tone="error" onClose={() => setError("")}>{error}</Notice>}
         {active ? (
           <>
-            <div className="flex items-baseline justify-between">
-              <h2 className="text-lg font-semibold">{active.name}</h2>
-              <span className="text-sm text-zinc-500">{items.length} saved rows{loadingItems && " · loading…"}</span>
+            <div className="flex items-baseline justify-between gap-3 px-1">
+              <h2 className="truncate text-[22px] font-semibold tracking-tight">{active.name}</h2>
+              <span className="shrink-0 text-[13px] text-ink-2">
+                {items.length.toLocaleString()} saved row{items.length === 1 ? "" : "s"}{loadingItems && " · loading…"}
+              </span>
             </div>
             <DataTable
               key={active.id}
               storageKey="lists"
-            rows={rows}
+              rows={rows}
               exportName={`${active.name} keyword list`}
               extraColumns={extraColumns}
               searchText={searchText}
+              exportActions={(ctx, close) => (
+                <MenuItem disabled={!ctx.target.length} onClick={() => { close(); void exportList(ctx); }}
+                  hint="Summary, Rows (with niche & notes), SERP Details">
+                  Full report (Excel)
+                </MenuItem>
+              )}
               actions={(ctx) => (
                 <>
                   <AccurateRun mode={mode} flash={ctx.flash}
@@ -217,23 +246,31 @@ export default function ListsManager({ mode, active: visible = true }: { mode: "
                       const map = new Map(updated.map((u) => [u.id, u]));
                       setItems((cur) => cur.map((i) => map.get(i.id) ?? i));
                     }} />
-                  <button className="btn-primary" disabled={!ctx.target.length} onClick={() => exportList(ctx)}
-                    title="Excel workbook: Summary, Rows (with niche & notes), SERP Details">
-                    Full report (Excel)
-                  </button>
                   <SaveToList label="Move to" count={ctx.target.length} flash={ctx.flash} items={() => []}
                     excludeListId={active.id} onPick={transfer(ctx, true)} />
                   <SaveToList label="Copy to" count={ctx.target.length} flash={ctx.flash} items={() => []}
                     excludeListId={active.id} onPick={transfer(ctx, false)} />
-                  <button className="btn" disabled={!ctx.target.length} onClick={() => removeRows(ctx)}>Remove</button>
+                  <button type="button" className="btn-danger" disabled={!ctx.target.length} onClick={() => removeRows(ctx)}>
+                    Remove ({ctx.target.length.toLocaleString()})
+                  </button>
                 </>
               )}
             />
           </>
         ) : (
-          lists && lists.length > 0 && <p className="text-sm text-zinc-500">Pick a list.</p>
+          lists && (
+            <div className="card px-6 py-16 text-center">
+              <div className="text-[17px] font-semibold tracking-tight">{lists.length ? "Pick a list" : "No saved keywords yet"}</div>
+              <p className="mx-auto mt-1 max-w-sm text-[13px] text-ink-2">
+                {lists.length
+                  ? "Choose a list on the left to see its rows."
+                  : "Run a search on Research or Keyword Check, tick the rows you like and use Save to list."}
+              </p>
+              {!lists.length && <Link href="/" className="btn-primary mt-5">Go to Research</Link>}
+            </div>
+          )
         )}
-      </main>
+      </div>
     </div>
   );
 }
@@ -241,8 +278,8 @@ export default function ListsManager({ mode, active: visible = true }: { mode: "
 function NoteCell({ value, onSave }: { value: string; onSave: (v: string) => void }) {
   const [text, setText] = useState(value);
   return (
-    <input className="w-48 rounded border border-transparent bg-transparent px-1 py-0.5 text-sm hover:border-zinc-300 focus:border-sky-500 focus:outline-none dark:hover:border-zinc-700"
-      placeholder="Add note…" value={text} onChange={(e) => setText(e.target.value)}
+    <input className="w-48 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] outline-none transition placeholder:text-ink-3 hover:border-line-strong focus:border-accent focus:bg-surface"
+      placeholder="Add note…" aria-label="Note" value={text} onChange={(e) => setText(e.target.value)}
       onBlur={() => onSave(text.trim())} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
   );
 }

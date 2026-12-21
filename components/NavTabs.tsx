@@ -3,21 +3,23 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+const TABS = [
+  { href: "/", label: "Research" },
+  { href: "/check", label: <><span className="hidden sm:inline">Keyword </span>Check</> },
+  { href: "/lists", label: "Lists" },
+];
+
 export default function NavTabs() {
   const path = usePathname();
-  const tab = (href: string, label: string, on: boolean) => (
-    <Link href={href}
-      className={`rounded-md px-3 py-1.5 text-sm font-medium ${on ? "bg-sky-600 text-white" : "hover:bg-zinc-200 dark:hover:bg-zinc-800"}`}>
-      {label}
-    </Link>
-  );
-  const onLists = path.startsWith("/lists");
-  const onCheck = path.startsWith("/check");
+  const current = path.startsWith("/lists") ? "/lists" : path.startsWith("/check") ? "/check" : "/";
   return (
-    <nav className="flex gap-1">
-      {tab("/", "Research", !onLists && !onCheck)}
-      {tab("/check", "Keyword Check", onCheck)}
-      {tab("/lists", "Keyword Lists", onLists)}
+    <nav className="segmented" aria-label="Sections">
+      {TABS.map((t) => (
+        <Link key={t.href} href={t.href} aria-current={current === t.href ? "page" : undefined}
+          className="segment whitespace-nowrap px-3 sm:px-4">
+          {t.label}
+        </Link>
+      ))}
     </nav>
   );
 }

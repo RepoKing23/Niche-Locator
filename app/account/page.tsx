@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import DataForSeoSettings from "@/components/DataForSeoSettings";
 import SignOutButton from "@/components/SignOutButton";
+import { Notice } from "@/components/ui";
 import { supabaseConfigured } from "@/lib/supabase/config";
 import { currentUserEmail } from "@/lib/supabase/server";
 
@@ -15,16 +16,18 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   if (!email) redirect("/login?next=/account");
   const { reset } = await searchParams;
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-4 px-4 py-8">
+    <main className="mx-auto w-full max-w-[480px] space-y-6 px-4 py-10">
       <div>
-        <Link href="/" className="text-sm text-sky-700 underline dark:text-sky-400">← Back to Niche Locator</Link>
-        <h1 className="mt-2 text-2xl font-bold">Account</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Signed in as <strong>{email}</strong></p>
+        <Link href="/" className="btn-ghost -ml-2.5">‹ Niche Locator</Link>
+        <h1 className="mt-3 text-[28px] font-semibold tracking-tight">Account</h1>
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <p className="truncate text-[15px] text-ink-2">{email}</p>
+          <SignOutButton />
+        </div>
       </div>
-      {reset === "1" && <p className="text-sm text-emerald-700 dark:text-emerald-400">Choose a new password below.</p>}
-      <ChangePasswordForm />
+      {reset === "1" && <Notice tone="success">Choose a new password below.</Notice>}
       <DataForSeoSettings />
-      <div><SignOutButton /></div>
+      <ChangePasswordForm />
     </main>
   );
 }

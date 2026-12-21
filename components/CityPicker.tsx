@@ -1,13 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Chip } from "./ui";
 import { CITIES, STATE_CODES, type City, type Tier } from "@/lib/cities";
 
 type Props = {
   selected: Set<string>;
   onChange: (ids: Set<string>) => void;
-  /** Shown in the footer, e.g. the cost estimate. */
-  footer?: React.ReactNode;
 };
 
 const TIERS: Tier[] = ["Major", "Mid", "Small"];
@@ -32,7 +31,7 @@ const byState = (() => {
 })();
 
 /** Choose exactly which cities to research before spending API credits. */
-export default function CityPicker({ selected, onChange, footer }: Props) {
+export default function CityPicker({ selected, onChange }: Props) {
   const [search, setSearch] = useState("");
   const [states, setStates] = useState<string[]>([]);
   const [tiers, setTiers] = useState<Tier[]>([]);
@@ -89,74 +88,70 @@ export default function CityPicker({ selected, onChange, footer }: Props) {
     });
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
-          Search city
-          <input className="input w-36" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. Tampa" />
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="hint">Search</span>
+          <input className="input w-40" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. Tampa" />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
-          State
+        <label className="flex flex-col gap-1">
+          <span className="hint">State</span>
           <select className="input w-24" value="" onChange={(e) => e.target.value && setStates((s) => [...new Set([...s, e.target.value])])}>
             <option value="">Add…</option>
             {STATE_CODES.map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
-          Min population
-          <input type="number" min={0} step={1000} className="input w-28" list="pop-presets" placeholder="No min"
+        <label className="flex flex-col gap-1">
+          <span className="hint">Min population</span>
+          <input type="number" min={0} step={1000} className="input w-32" list="pop-presets" placeholder="No min"
             value={minPop || ""} onChange={(e) => setMinPop(Math.max(0, Number(e.target.value) || 0))} />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
-          Max population
-          <input type="number" min={0} step={1000} className="input w-28" list="pop-presets" placeholder="No max"
+        <label className="flex flex-col gap-1">
+          <span className="hint">Max population</span>
+          <input type="number" min={0} step={1000} className="input w-32" list="pop-presets" placeholder="No max"
             value={maxPop || ""} onChange={(e) => setMaxPop(Math.max(0, Number(e.target.value) || 0))} />
         </label>
         <datalist id="pop-presets">
           {POP_PRESETS.map((p) => <option key={p} value={p}>{k(p)}</option>)}
         </datalist>
-        <div className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
-          Market size
-          <div className="flex gap-1">
+        <div className="flex flex-col gap-1" role="group" aria-label="Market size">
+          <span className="hint">Market size</span>
+          <div className="flex gap-1 py-[5px]">
             {TIERS.map((t) => (
-              <button key={t} type="button"
-                onClick={() => setTiers((ts) => (ts.includes(t) ? ts.filter((x) => x !== t) : [...ts, t]))}
-                className={`rounded px-2 py-1.5 text-xs ${tiers.includes(t) ? "bg-sky-600 text-white" : "bg-zinc-100 dark:bg-zinc-800"}`}
+              <Chip key={t} on={tiers.includes(t)} onClick={() => setTiers((ts) => (ts.includes(t) ? ts.filter((x) => x !== t) : [...ts, t]))}
                 title={t === "Major" ? "250k+ people (combine with Max population to cap it)" : t === "Mid" ? "50k–250k" : "Under 50k"}>
                 {t}
-              </button>
+              </Chip>
             ))}
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-1 text-xs text-zinc-600 dark:text-zinc-400">
-        Population:
+
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Population range">
+        <span className="hint mr-1">Population</span>
         {RANGES.map(([label, lo, hi]) => (
-          <button key={label} type="button" onClick={() => { setMinPop(lo); setMaxPop(hi); }}
-            className={`rounded px-2 py-1 ${minPop === lo && maxPop === hi ? "bg-sky-600 text-white" : "bg-zinc-100 dark:bg-zinc-800"}`}>
-            {label}
-          </button>
+          <Chip key={label} on={minPop === lo && maxPop === hi} onClick={() => { setMinPop(lo); setMaxPop(hi); }}>{label}</Chip>
         ))}
-        {badRange && <span className="text-rose-600">Min is above max — no cities match.</span>}
+        {badRange && <span className="text-xs text-rose-600">Min is above max — no cities match.</span>}
       </div>
       {states.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {states.map((s) => (
-            <button key={s} type="button" onClick={() => setStates(states.filter((x) => x !== s))}
-              className="rounded bg-sky-100 px-2 py-0.5 text-xs text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">{s} ✕</button>
+            <button key={s} type="button" onClick={() => setStates(states.filter((x) => x !== s))} aria-label={`Remove ${s}`}
+              className="chip border-transparent bg-accent-soft text-accent">{s} <span aria-hidden>×</span></button>
           ))}
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1.5 rounded-full bg-surface-2 py-0.5 pl-3 pr-0.5 text-[13px]">
           Top
-          <input type="number" min={1} max={500} className="input w-16" value={topN}
-            onChange={(e) => setTopN(Math.max(1, Number(e.target.value) || 1))} />
+          <input type="number" min={1} max={500} className="input w-14 rounded-full px-2 py-0.5 text-center" aria-label="Cities per state"
+            value={topN} onChange={(e) => setTopN(Math.max(1, Number(e.target.value) || 1))} />
           per state
-          <button type="button" className="btn" onClick={topPerState}>Add</button>
+          <button type="button" className="btn-primary py-1" onClick={topPerState}>Add</button>
         </span>
-        <button type="button" className="btn" onClick={() => add(shown)}>Select all shown ({shown.length.toLocaleString()})</button>
+        <button type="button" className="btn" onClick={() => add(shown)}>Select shown ({shown.length.toLocaleString()})</button>
         <button type="button" className="btn" onClick={() => remove(shown)}>Unselect shown</button>
         {(minPop > 0 || maxPop > 0) && (
           <button type="button" className="btn" title="Unselect selected cities outside the population range"
@@ -164,34 +159,38 @@ export default function CityPicker({ selected, onChange, footer }: Props) {
             Keep only in range
           </button>
         )}
-        <button type="button" className="btn" onClick={() => set([])}>Clear</button>
+        <button type="button" className="btn-ghost" disabled={!selectedCount} onClick={() => set([])}>Clear selection</button>
       </div>
 
-      <div className="max-h-72 overflow-auto rounded-md border border-zinc-200 dark:border-zinc-800">
+      <div className="max-h-80 overflow-auto rounded-xl border border-line">
         {shownByState.map(([state, cities]) => {
           const picked = cities.filter((c) => selected.has(c.id)).length;
           const isOpen = open.has(state) || search.trim().length > 0;
           return (
-            <div key={state} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800">
-              <div className="flex items-center gap-2 px-2 py-1 text-sm">
+            <div key={state} className="border-b border-line last:border-0">
+              <div className="flex items-center gap-3 px-3 py-2 text-[13px] hover:bg-surface-2/60">
                 <input type="checkbox" aria-label={`Select all shown in ${state}`}
                   checked={picked === cities.length}
                   ref={(el) => { if (el) el.indeterminate = picked > 0 && picked < cities.length; }}
                   onChange={() => (picked === cities.length ? remove(cities) : add(cities))} />
-                <button type="button" onClick={() => toggleOpen(state)} className="flex flex-1 items-center justify-between text-left">
-                  <span><b>{state}</b> <span className="text-zinc-500">{cities[0].state}</span></span>
-                  <span className="text-xs text-zinc-500">{picked}/{cities.length} {isOpen ? "▾" : "▸"}</span>
+                <button type="button" onClick={() => toggleOpen(state)} aria-expanded={isOpen}
+                  className="flex flex-1 items-center justify-between text-left">
+                  <span><span className="font-semibold">{state}</span> <span className="text-ink-2">{cities[0].state}</span></span>
+                  <span className="flex items-center gap-2 text-xs tabular-nums text-ink-2">
+                    {picked}/{cities.length}
+                    <span className={`inline-block transition-transform ${isOpen ? "rotate-90" : ""}`} aria-hidden>›</span>
+                  </span>
                 </button>
               </div>
               {isOpen && (
-                <div className="grid grid-cols-1 gap-x-3 px-8 pb-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-x-6 px-10 pb-2 sm:grid-cols-2 xl:grid-cols-3">
                   {cities.map((c) => (
-                    <label key={c.id} className="flex items-center gap-2 text-sm">
+                    <label key={c.id} className="flex cursor-pointer items-center gap-2 py-0.5 text-[13px]">
                       <input type="checkbox" checked={selected.has(c.id)}
                         onChange={() => (selected.has(c.id) ? remove([c]) : add([c]))} />
                       <span className="truncate">{c.name}</span>
-                      <span className="ml-auto text-xs tabular-nums text-zinc-500">
-                        {c.population.toLocaleString()}{c.areaCode && <span className="ml-2 text-zinc-400" title="Area code">☎ {c.areaCode}</span>}
+                      <span className="ml-auto text-xs tabular-nums text-ink-2">
+                        {c.population.toLocaleString()}{c.areaCode && <span className="ml-2 text-ink-3" title="Area code">{c.areaCode}</span>}
                       </span>
                     </label>
                   ))}
@@ -200,18 +199,13 @@ export default function CityPicker({ selected, onChange, footer }: Props) {
             </div>
           );
         })}
-        {shownByState.length === 0 && <div className="p-4 text-center text-sm text-zinc-500">No cities match.</div>}
+        {shownByState.length === 0 && <div className="p-6 text-center text-[13px] text-ink-2">No cities match.</div>}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span>
-          <b>{selectedCount.toLocaleString()}</b> cities selected in {selectedStates.size} states
-          <span className="text-zinc-500"> · {CITIES.length.toLocaleString()} available</span>
-          {(minPop > 0 || maxPop > 0) && (
-            <span className="text-zinc-500"> · population {minPop.toLocaleString()}–{maxPop ? maxPop.toLocaleString() : "any"}</span>
-          )}
-        </span>
-        {footer}
+      <div className="text-[13px] text-ink-2">
+        <span className="font-semibold text-ink">{selectedCount.toLocaleString()}</span> cities selected in {selectedStates.size} states
+        {" "}· {CITIES.length.toLocaleString()} available
+        {(minPop > 0 || maxPop > 0) && <> · showing population {minPop.toLocaleString()}–{maxPop ? maxPop.toLocaleString() : "any"}</>}
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ Save the rows you like into named **keyword lists** and export them later.
 
 The app covers about **4,300 US local-service markets**: every place with 10,000+ people, plus each state's
 10 largest places so small states are covered too. Neighborhoods and abandoned or historical places are
-excluded, and DC counts as one market. Under **Cities to research** you pick exactly which ones to run
+excluded, and DC counts as one market. Under **Cities** you pick exactly which ones to run
 before any credits are spent:
 
 - Filter by state, market size (**Major** 250k+, **Mid** 50k–250k, **Small** under 50k), min / max population or name
@@ -34,7 +34,7 @@ The app asks you to confirm any run over $5.
 
 A 50-city run is about **$0.20**. Adding exact city demand adds about $4.50 and roughly 4–5 minutes.
 Without step 3, city volume is **estimated** from national volume × population (marked `est.`) and CPC
-uses the national value (marked `US`). Select rows and click **Exact city volume** to fetch real
+uses the national value (marked `US`). Select rows and use **More data → Exact city volume** to fetch real
 numbers only for the cities you're interested in.
 
 ### Report columns
@@ -59,7 +59,7 @@ the name would go over 28 characters, e.g. "Colorado Springs Stair Lift". The Do
 - **Verdict:** **Target** (Ads Score ≥ 60 *and* Organic Ease ≥ 60, organic from city KD or a live SERP) ·
   **Target?** (same, but organic only estimated: confirm it) · **Ads only** (advertisers pay, organic is hard) ·
   **Easy, low value** (easy organic, weak ads) · **Skip**.
-- **High Ads / Low Organic** button = Verdict is Target or Target?. Untick *Target?* in the Verdict chips to see
+- **High Ads · Low Organic** preset = Verdict is Target or Target?. Untick *Target?* in the Verdict chips to see
   confirmed rows only. You can also filter on Min Ads Score / Min Organic Ease.
 
 **Ads data source.** Pick it on Research, Keyword Check and "Accurate data" (remembered per browser):
@@ -76,7 +76,7 @@ without ads data for the phrase keep the national value, marked `US`. Exact city
 
 **Spend where it matters:** **Confirm targets** runs a queued SERP check (~$0.0006/city) only on Target / Target?
 rows that haven't been SERP-checked, so paid checks go to cities that already look like high ads + low organic.
-On Keyword Lists, **Accurate data → Only Target / Target? rows** does the same for saved rows.
+On Lists, **Accurate data → Only Target / Target? rows** does the same for saved rows.
 
 **Organic difficulty (0–100)** is calculated from the live SERP. Each strong result that targets the
 city counts heavily, other strong results count a little, and a map pack with lots of reviews adds some.
@@ -85,23 +85,23 @@ usually empty for city-level keywords, so the live SERP is the better signal.
 
 ### Filters & export
 
-- **High Ads / Low Organic** preset: CPC ≥ $5, Ads Index ≥ 50, Organic Difficulty ≤ 30 (adjust the fields as needed)
-- Search, state, min population / searches / CPC / ads index / score, max organic difficulty, organic competition level
+- **All rows / High Ads · Low Organic** preset, search and Verdict chips are always visible
+- **Filters** opens the rest (count shown on the button): min Ads Score / Organic Ease / score / CPC / ads index / ads seen / searches / population, max organic difficulty, state, market size, organic competition level
 - Click a header to sort. Large results are paginated (100 rows per page); the header checkbox selects every filtered row across all pages
-- **Apply to: Selected (N) / All (M)** decides which rows every button uses: copy, exports, save to list, re-check
-- **Full report (Excel)** creates one workbook with:
+- When rows are ticked, **Selected (N) / All filtered (M)** decides which rows every button uses: copy, exports, save to list, re-check
+- **Export → Full report (Excel)** creates one workbook with:
   - **Summary**: niche snapshot (US volume, CPC, bids, ads competition, KD), coverage counts, top 10 opportunities, the filters you used, and how to read the numbers
   - **Shortlist**: the cities left after your filters or row selection (only included when you filtered or selected rows)
   - **All Cities**: every city and every column, sorted by score, with color-coded score/competition, $ formats, frozen header, autofilter, column tooltips and clickable Google links
   - **Keyword Variants**: national data for each variant with 12 monthly values
   - **SERP Details**: per city, the weak domains, local competitors, map pack, ads and the top 10 domains
-- **Choose your columns:** hover a column header and click **✕** to hide it, or use **Columns (shown/total) ▾**
+- **Choose your columns:** hover a column header and click **✕** to hide it, or use **Columns shown/total**
   (Show all, Hide all, Default columns, tick boxes). Copy, Copy values only, CSV and Excel table exports include
-  only the shown columns. Your choice is remembered per tab (Research, Keyword Check, Keyword Lists) in this browser.
+  only the shown columns. Your choice is remembered per tab (Research, Keyword Check, Lists) in this browser.
 - **Copy values only** copies just the cell values (no header row), handy for pasting into an existing sheet
-- **Copy** puts tab-separated rows on the clipboard, so they paste into Sheets/Excel as columns. **Export CSV** and **Export table (Excel)** download only the table.
+- **Export → Copy table** puts tab-separated rows on the clipboard, so they paste into Sheets/Excel as columns. **Download CSV** and **Download table (Excel)** download only the table.
 - Table exports include only the visible columns and follow your current filters and sort
-- Each finished report is saved (to Supabase when it's set up, otherwise in this browser); reopen it from **Saved reports** without paying again
+- Each finished report is saved (to Supabase when it's set up, otherwise in this browser); reopen it from **Open saved report…** without paying again
 - Excel files are built in your browser, so big reports have no upload size limit
 
 ## Keyword Check (paste keywords for one city)
@@ -143,7 +143,7 @@ national difficulty.
 
 **Nothing is paid for twice.** Every KD, SERP and city-volume result is cached for 30 days (in Supabase when it's set
 up and shared across your account, otherwise in this browser's IndexedDB). Re-runs, reopened reports and Accurate data
-reuse cached results for free, and the app tells you how many were reused. Tick **Refresh** to force new data. Queued SERP
+reuse cached results for free, and the app tells you how many were reused. Turn on **Ignore cached results** to force new data. Queued SERP
 tasks are remembered too: if you close the tab before they finish, they're collected the next time you open the app.
 
 ### Save credits: scan cheap, check only your shortlist
@@ -153,7 +153,7 @@ tasks are remembered too: if you close the tab before they finish, they're colle
    **Organic Diff.** is estimated too (marked `est.`): 10 + ½ × the niche's national keyword difficulty + up to 35
    for city size (bigger metros have more established competitors). A live SERP check replaces it with the real value.
 2. Tick the cities that look promising and **Save to list**.
-3. On **Keyword Lists**, select those rows (or use *All*) and click **Accurate data ▾**. Choose any of:
+3. On **Lists**, select those rows (or use *All*) and click **Accurate data**. Choose any of:
    - **City keyword difficulty** (~$0.0001/row)
    - **SERP check**, queued (~$0.0006/row, 1–5 min) or live (~$0.002/row): organic difficulty, weak sites, local competitors, map pack
    - **Exact city volume & CPC** (~$0.09/row, ~5 s each): Google Ads data targeted to that city
@@ -162,10 +162,10 @@ tasks are remembered too: if you close the tab before they finish, they're colle
    recalculated, and notes are kept. The **Data** column shows each row's accuracy: *Estimated*, *SERP checked* or *Exact*.
    You can stop a run part-way; rows already checked stay saved.
 
-The **Keyword Lists** tab shows your lists with row counts (create, rename ✎, delete ✕). For the open list you can:
+The **Lists** tab shows your lists with row counts (create, rename ✎, delete ×; hover a list to see them). For the open list you can:
 - filter, sort and search (including by niche and note), and edit the **Note** column inline
 - **Move to** / **Copy to** another list, or **Remove** rows
-- export **all rows or only the selected rows** (Apply to: Selected / All) as Copy, CSV, Excel table, or
+- export **all rows or only the selected rows** (Selected / All filtered) from the **Export** menu as Copy, CSV, Excel table, or
   **Full report (Excel)** (Summary, Rows with niche + notes, SERP Details)
 
 ## Setup
